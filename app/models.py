@@ -1,4 +1,4 @@
-"""Domain models and enumerations for the GitLab SSH Pipeline Runner."""
+"""Domain models and enumerations for foxpipe."""
 
 from __future__ import annotations
 

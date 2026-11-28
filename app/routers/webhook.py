@@ -384,6 +384,41 @@ async def api_rerun_execution(request: Request, execution_id: str) -> JSONRespon
     )
 
 
+@router.get("/api/executions/{execution_id}/stream")
+async def api_stream_execution_logs(
+    request: Request,
+    execution_id: str,
+    after_seq: int = 0,
+) -> dict[str, Any]:
+    """Return incremental real-time execution output lines for polling log viewers."""
+    _require_api_session(request)
+    record = request.app.state.repository.get_execution(execution_id)
+    if not record:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Execution not found.")
+
+    broker = getattr(request.app.state, "log_broker", None)
+    if broker is None:
+        return {
+            "execution_id": record.id,
+            "status": record.status.value,
+            "done": record.status in {ExecutionStatus.SUCCEEDED, ExecutionStatus.FAILED},
+            "next_seq": max(0, int(after_seq)),
+            "clone_duration_ms": record.clone_duration_ms,
+            "total_duration_ms": record.total_duration_ms,
+            "cleanup_verified": record.cleanup_verified,
+            "error_message": record.error_message,
+            "chunks": [],
+        }
+
+    payload = broker.read_since(execution_id, after_seq=after_seq, fallback_record=record)
+    payload["status"] = record.status.value
+    payload["clone_duration_ms"] = record.clone_duration_ms
+    payload["total_duration_ms"] = record.total_duration_ms
+    payload["cleanup_verified"] = record.cleanup_verified
+    payload["error_message"] = record.error_message
+    return payload
+
+
 @router.get("/api/health")
 async def health_check(request: Request) -> dict[str, Any]:
     """Health check reporting database readiness."""

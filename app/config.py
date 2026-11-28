@@ -1,4 +1,4 @@
-"""Configuration loader and runtime settings manager for GitLab SSH Pipeline Runner."""
+"""Configuration loader and runtime settings manager for foxpipe."""
 
 from __future__ import annotations
 
@@ -19,7 +19,7 @@ class ServerConfig:
 
     host: str = "0.0.0.0"
     port: int = 8090
-    app_title: str = "GitLab SSH Pipeline Runner"
+    app_title: str = "foxpipe"
     workers: int = 1
 
 
@@ -80,7 +80,7 @@ class DatabaseConfig:
     host: str = "127.0.0.1"
     port: int = 5432
     name: str = "pipeline_audit"
-    user: str = "pipeline_runner"
+    user: str = "foxpipe"
     password_env: str = "RUNNER_DB_PASSWORD"
     ssl_mode: str = "prefer"
     connect_timeout_seconds: int = 10
@@ -90,7 +90,7 @@ class DatabaseConfig:
 class LoggingConfig:
     """Rotating friendly logfile settings."""
 
-    log_file: str = "logs/pipeline_runner.log"
+    log_file: str = "logs/foxpipe.log"
     level: str = "INFO"
     max_bytes: int = 5_242_880
     backup_count: int = 5
@@ -128,9 +128,9 @@ class AuthConfig:
 class BrandingConfig:
     """Customizable brand name, logo, and login subtitle."""
 
-    brand_name: str = "Pipeline Runner"
+    brand_name: str = "foxpipe"
     logo_path: str = ""
-    login_subtitle: str = "GitLab SSH Pipeline Runner"
+    login_subtitle: str = "foxpipe"
 
 
 @dataclass(slots=True)
@@ -254,7 +254,7 @@ def validate_database_vendor_config(
         "host": clean_host or "127.0.0.1",
         "port": max(1, min(65535, int(port))),
         "name": clean_name or "pipeline_audit",
-        "user": clean_user or "pipeline_runner",
+        "user": clean_user or "foxpipe",
         "password_env": clean_pw_env,
         "ssl_mode": clean_ssl if clean_ssl in SUPPORTED_DB_SSL_MODES else "prefer",
         "connect_timeout_seconds": max(2, min(60, int(connect_timeout_seconds))),
@@ -327,7 +327,7 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
         server=ServerConfig(
             host=str(srv_raw.get("host", "0.0.0.0")),
             port=int(srv_raw.get("port", 8090)),
-            app_title=str(srv_raw.get("app_title", "GitLab SSH Pipeline Runner")),
+            app_title=str(srv_raw.get("app_title", "foxpipe")),
             workers=int(srv_raw.get("workers", 1)),
         ),
         webhook=WebhookConfig(
@@ -365,13 +365,13 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
             host=str(db_raw.get("host", "127.0.0.1")),
             port=int(db_raw.get("port", default_port)),
             name=str(db_raw.get("name", "pipeline_audit")),
-            user=str(db_raw.get("user", "pipeline_runner")),
+            user=str(db_raw.get("user", "foxpipe")),
             password_env=str(db_raw.get("password_env", "RUNNER_DB_PASSWORD")),
             ssl_mode=str(db_raw.get("ssl_mode", "prefer")),
             connect_timeout_seconds=max(2, int(db_raw.get("connect_timeout_seconds", 10))),
         ),
         logging=LoggingConfig(
-            log_file=str(log_raw.get("log_file", "logs/pipeline_runner.log")),
+            log_file=str(log_raw.get("log_file", "logs/foxpipe.log")),
             level=str(log_raw.get("level", "INFO")).upper(),
             max_bytes=int(log_raw.get("max_bytes", 5_242_880)),
             backup_count=int(log_raw.get("backup_count", 5)),
@@ -398,9 +398,9 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
             ),
         ),
         branding=BrandingConfig(
-            brand_name=str(brand_raw.get("brand_name", "Pipeline Runner")),
+            brand_name=str(brand_raw.get("brand_name", "foxpipe")),
             logo_path=str(brand_raw.get("logo_path", "")),
-            login_subtitle=str(brand_raw.get("login_subtitle", "GitLab SSH Pipeline Runner")),
+            login_subtitle=str(brand_raw.get("login_subtitle", "foxpipe")),
         ),
     )
 

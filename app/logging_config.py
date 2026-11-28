@@ -8,7 +8,7 @@ from pathlib import Path
 
 from app.config import AppConfig
 
-LOGGER_NAME = "gitlab_pipeline_runner"
+LOGGER_NAME = "foxpipe"
 
 
 def configure_logging(config: AppConfig) -> logging.Logger:
@@ -47,7 +47,7 @@ def configure_logging(config: AppConfig) -> logging.Logger:
     logger.addHandler(file_handler)
     logger.addHandler(stream_handler)
 
-    logger.info("Pipeline runner logger initialized (logfile=%s, level=%s).", log_path, config.logging.level)
+    logger.info("foxpipe logger initialized (logfile=%s, level=%s).", log_path, config.logging.level)
     return logger
 
 

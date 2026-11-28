@@ -1,4 +1,4 @@
-"""Standalone Python 3.11 entry point for GitLab SSH Pipeline Runner."""
+"""Standalone Python 3.11 entry point for foxpipe."""
 
 from __future__ import annotations
 

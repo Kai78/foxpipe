@@ -1,10 +1,10 @@
-# Example configuration for GitLab SSH Pipeline Runner
+# Example configuration for foxpipe
 # Copy to config.yaml and customize for your environment.
 
 server:
   host: "0.0.0.0"
   port: 8000
-  app_title: "GitLab SSH Pipeline Runner"
+  app_title: "foxpipe"
   workers: 1
 
 webhook:
@@ -45,7 +45,7 @@ database:
   wal_mode: true
 
 logging:
-  log_file: "logs/pipeline_runner.log"
+  log_file: "logs/foxpipe.log"
   level: "INFO"
   max_bytes: 5242880
   backup_count: 5
@@ -69,6 +69,6 @@ auth:
     timeout_seconds: 10
 
 branding:
-  brand_name: "Pipeline Runner"
+  brand_name: "foxpipe"
   logo_path: ""
-  login_subtitle: "GitLab SSH Pipeline Runner"
+  login_subtitle: "foxpipe"

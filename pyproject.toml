@@ -1,7 +1,7 @@
 [project]
-name = "gitlab-ssh-pipeline-runner"
+name = "foxpipe"
 version = "1.0.0"
-description = "Python 3.11 GitLab webhook receiver, SSH repository cloner, background pipeline runner, SQLite audit logger, and Jinja2 + Tailwind CSS dashboard."
+description = "foxpipe — Python 3.11 GitLab webhook receiver, SSH repository cloner, background executor, SQL audit logger, and Jinja2 + Tailwind CSS dashboard."
 requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.92.0",

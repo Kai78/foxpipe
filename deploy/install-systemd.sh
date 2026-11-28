@@ -1,14 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Idempotent installer for running GitLab SSH Pipeline Runner as a Linux systemd service.
+# Idempotent installer for running foxpipe as a Linux systemd service.
 # Usage: sudo bash deploy/install-systemd.sh
 
-SERVICE_NAME="gitlab-pipeline-runner"
-SERVICE_USER="pipeline-runner"
-SERVICE_GROUP="pipeline-runner"
-INSTALL_DIR="/opt/gitlab-pipeline-runner"
-ENV_DIR="/etc/gitlab-pipeline-runner"
+SERVICE_NAME="foxpipe"
+SERVICE_USER="foxpipe"
+SERVICE_GROUP="foxpipe"
+INSTALL_DIR="/opt/foxpipe"
+ENV_DIR="/etc/foxpipe"
 ENV_FILE="${ENV_DIR}/runner.env"
 UNIT_DEST="/etc/systemd/system/${SERVICE_NAME}.service"
 
@@ -69,7 +69,7 @@ if ! id -u "${SERVICE_USER}" >/dev/null 2>&1; then
     --gid "${SERVICE_GROUP}" \
     --home-dir "${INSTALL_DIR}" \
     --shell /usr/sbin/nologin \
-    --comment "GitLab SSH Pipeline Runner service account" \
+    --comment "foxpipe service account" \
     "${SERVICE_USER}"
 fi
 
@@ -145,7 +145,7 @@ chmod 0700 "${INSTALL_DIR}/keys"
 chmod 0640 "${INSTALL_DIR}/config.yaml"
 
 echo "==> Installing systemd unit ${UNIT_DEST}..."
-install -m 0644 "${INSTALL_DIR}/deploy/gitlab-pipeline-runner.service" "${UNIT_DEST}"
+install -m 0644 "${INSTALL_DIR}/deploy/foxpipe.service" "${UNIT_DEST}"
 
 systemctl daemon-reload
 systemctl enable "${SERVICE_NAME}.service"

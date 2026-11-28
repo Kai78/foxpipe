@@ -151,7 +151,7 @@ def get_ssh_key_status(config: AppConfig) -> dict[str, str | bool]:
     }
 
 
-def generate_ssh_keypair(config: AppConfig, comment: str = "gitlab-ssh-pipeline-runner") -> dict[str, str | bool]:
+def generate_ssh_keypair(config: AppConfig, comment: str = "foxpipe") -> dict[str, str | bool]:
     """Generate a new Ed25519 SSH keypair at the configured ssh.private_key_path."""
     key_path = config.resolve_path(config.ssh.private_key_path)
     if key_path.exists():

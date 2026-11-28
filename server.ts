@@ -16,8 +16,26 @@ function stopStalePythonProcesses(): void {
   }
 }
 
+function resolvePythonBin(): string {
+  const candidates = ['.venv/bin/python', 'python3.11', 'python3'];
+  for (const bin of candidates) {
+    const check = spawnSync(bin, ['-c', 'import fastapi, uvicorn, yaml, ldap3, itsdangerous'], {
+      stdio: 'ignore',
+    });
+    if (check.status === 0) {
+      return bin;
+    }
+  }
+  console.log('Python dependencies missing; installing from requirements.txt...');
+  spawnSync('python3.11', ['-m', 'pip', 'install', '--break-system-packages', '-q', '-r', 'requirements.txt'], {
+    stdio: 'inherit',
+  });
+  return 'python3.11';
+}
+
 function startPythonServer(): ChildProcess {
   stopStalePythonProcesses();
+  const pythonBin = resolvePythonBin();
   const childEnv: NodeJS.ProcessEnv = {
     ...process.env,
     PYTHON_HOST,
@@ -28,7 +46,7 @@ function startPythonServer(): ChildProcess {
   if (childEnv.ADMIN_PASSCODE === '12345') delete childEnv.ADMIN_PASSCODE;
   if (childEnv.LDAP_BIND_PASSWORD === '12345') delete childEnv.LDAP_BIND_PASSWORD;
 
-  const child = spawn('python3.11', ['run.py'], {
+  const child = spawn(pythonBin, ['run.py'], {
     env: childEnv,
     stdio: 'inherit',
   });
@@ -44,7 +62,7 @@ function startPythonServer(): ChildProcess {
   return child;
 }
 
-async function waitForPythonHealth(timeoutMs = 15000): Promise<void> {
+async function waitForPythonHealth(timeoutMs = 25000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     try {

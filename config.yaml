@@ -1,11 +1,11 @@
-# GitLab SSH Pipeline Runner Configuration
+# foxpipe Configuration
 # Every aspect of the webservice, webhook security, SSH cloning,
 # pipeline execution, logging, and SQLite auditing is configured here.
 
 server:
   host: "0.0.0.0"
   port: 8090
-  app_title: "GitLab SSH Pipeline Runner"
+  app_title: "foxpipe"
   workers: 1
 
 webhook:
@@ -69,7 +69,7 @@ database:
   host: "127.0.0.1"
   port: 5432
   name: "pipeline_audit"
-  user: "pipeline_runner"
+  user: "foxpipe"
   # Runtime environment variable holding the PostgreSQL / MariaDB password
   password_env: "RUNNER_DB_PASSWORD"
   # SSL/TLS mode: disable, allow, prefer, require, verify-ca, verify-full
@@ -78,7 +78,7 @@ database:
 
 logging:
   # Path to the friendly rotating logfile
-  log_file: "logs/pipeline_runner.log"
+  log_file: "logs/foxpipe.log"
   # Log level: DEBUG, INFO, WARNING, ERROR
   level: "INFO"
   # Max size per log file in bytes before rotation (5 MB)
@@ -112,8 +112,8 @@ auth:
 
 branding:
   # Brand name displayed in sidebar, header, and login page
-  brand_name: "Pipeline Runner"
+  brand_name: "foxpipe"
   # Optional custom logo URL or uploaded /static/branding/... path (empty = default geometric SVG mark)
   logo_path: ""
   # Short subtitle shown on the login page
-  login_subtitle: "GitLab SSH Pipeline Runner"
+  login_subtitle: "foxpipe"

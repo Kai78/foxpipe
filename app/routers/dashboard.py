@@ -166,9 +166,9 @@ async def login_page(
     )
 
     return templates.TemplateResponse(
+        request,
         "login.html",
         {
-            "request": request,
             "app_title": config.server.app_title,
             "branding": config.branding,
             "ldap_enabled": config.auth.ldap.enabled,
@@ -314,9 +314,9 @@ async def dashboard_home(
     db_info = repository.get_database_info()
 
     return templates.TemplateResponse(
+        request,
         "dashboard.html",
         {
-            "request": request,
             "current_user": auth_check,
             "csrf_token": create_csrf_token(auth_check.username),
             "active_nav": "executions",
@@ -359,9 +359,9 @@ async def execution_detail(request: Request, execution_id: str) -> Response:
     db_info = repository.get_database_info()
 
     return templates.TemplateResponse(
+        request,
         "execution_detail.html",
         {
-            "request": request,
             "current_user": auth_check,
             "csrf_token": create_csrf_token(auth_check.username),
             "active_nav": "executions",
@@ -459,9 +459,9 @@ async def configuration_view(
     )
 
     return templates.TemplateResponse(
+        request,
         "config.html",
         {
-            "request": request,
             "current_user": auth_check,
             "csrf_token": create_csrf_token(auth_check.username),
             "active_nav": "config",
@@ -690,7 +690,7 @@ async def save_general_configuration(
     max_background_workers: int = Form(4),
     secure_cleanup: str = Form(""),
     default_scripts_lines: str = Form(""),
-    log_file: str = Form("logs/pipeline_runner.log"),
+    log_file: str = Form("logs/foxpipe.log"),
     log_level: str = Form("INFO"),
     wal_mode: str = Form(""),
 ) -> RedirectResponse:
@@ -865,7 +865,7 @@ async def switch_database_endpoint(
     host: str = Form("127.0.0.1"),
     port: int = Form(5432),
     name: str = Form("pipeline_audit"),
-    user_name: str = Form("pipeline_runner"),
+    user_name: str = Form("foxpipe"),
     password_env: str = Form("RUNNER_DB_PASSWORD"),
     ssl_mode: str = Form("prefer"),
     connect_timeout_seconds: int = Form(10),
@@ -990,7 +990,7 @@ async def logs_view(
     level: str = "ALL",
     limit: int = 200,
 ) -> Response:
-    """Render friendly pipeline runner logfile entries."""
+    """Render friendly foxpipe logfile entries."""
     auth_check = _require_user(request)
     if isinstance(auth_check, RedirectResponse):
         return auth_check
@@ -1003,9 +1003,9 @@ async def logs_view(
     db_info = repository.get_database_info()
 
     return templates.TemplateResponse(
+        request,
         "logs.html",
         {
-            "request": request,
             "current_user": auth_check,
             "csrf_token": create_csrf_token(auth_check.username),
             "active_nav": "logs",

@@ -5,6 +5,19 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <title>Sign In · {{ branding.brand_name if branding else app_title }}</title>
+    <script>
+      (function () {
+        try {
+          const saved = localStorage.getItem("foxpipe_theme");
+          const prefersDark = window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches;
+          if (saved === "dark" || (!saved && prefersDark)) {
+            document.documentElement.classList.add("dark");
+          } else {
+            document.documentElement.classList.remove("dark");
+          }
+        } catch (_e) {}
+      })();
+    </script>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -13,20 +26,39 @@
     />
     <link rel="stylesheet" href="/static/css/styles.css" />
   </head>
-  <body class="min-h-screen bg-slate-50 text-slate-900 antialiased flex flex-col justify-center py-12 px-4 sm:px-6">
+  <body class="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased flex flex-col justify-center py-12 px-4 sm:px-6 transition-colors duration-150">
+    <div class="fixed top-4 right-4">
+      <button
+        type="button"
+        id="login-theme-toggle"
+        onclick="toggleLoginTheme()"
+        aria-pressed="false"
+        aria-label="Toggle dark mode"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+      >
+        <svg class="w-3.5 h-3.5 hidden dark:block" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M12 3v2.25m6.364.386l-1.591 1.591M21 12h-2.25m-.386 6.364l-1.591-1.591M12 18.75V21m-4.773-4.227l-1.591 1.591M5.25 12H3m4.227-4.773L5.636 5.636M15.75 12a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0z" />
+        </svg>
+        <svg class="w-3.5 h-3.5 block dark:hidden" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21.752 15.002A9.718 9.718 0 0118 15.75c-5.385 0-9.75-4.365-9.75-9.75 0-1.33.266-2.597.748-3.752A9.753 9.753 0 003 11.25C3 16.635 7.365 21 12.75 21a9.753 9.753 0 009.002-5.998z" />
+        </svg>
+        <span id="login-theme-label">Dark</span>
+      </button>
+    </div>
+
     <div class="w-full max-w-md mx-auto">
       <div class="mb-8 flex items-start gap-3.5">
         {{ render_brand_logo(branding, "w-11 h-11") }}
         <div class="min-w-0">
-          <div class="font-display text-xl font-bold tracking-tight text-slate-900 truncate">
+          <div class="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
             {{ branding.brand_name if branding else app_title }}
           </div>
           {% if branding and branding.login_subtitle %}
-            <div class="text-xs font-medium text-slate-600 mt-0.5 truncate">
+            <div class="text-xs font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate">
               {{ branding.login_subtitle }}
             </div>
           {% endif %}
-          <div class="mt-1 text-xs text-slate-500 flex items-center gap-2">
+          <div class="mt-1 text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
             {% if ldap_enabled %}
               <span>LDAP Directory Authentication</span>
               <span aria-hidden="true">·</span>
@@ -45,21 +77,21 @@
       </div>
 
       {% if error %}
-        <div class="mb-4 bg-rose-50 border border-rose-200 rounded-xl p-4 text-sm text-rose-800">
+        <div class="mb-4 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-xl p-4 text-sm text-rose-800 dark:text-rose-200">
           {{ error }}
         </div>
       {% endif %}
 
       {% if notice %}
-        <div class="mb-4 bg-emerald-50 border border-emerald-200 rounded-xl p-4 text-sm text-emerald-800">
+        <div class="mb-4 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 rounded-xl p-4 text-sm text-emerald-800 dark:text-emerald-200">
           {{ notice }}
         </div>
       {% endif %}
 
-      <section class="bg-white border border-slate-200 rounded-xl p-6 sm:p-8">
+      <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 sm:p-8">
         {% if needs_first_run_setup %}
-          <h1 class="font-display text-lg font-semibold text-slate-900">Create Local Admin Passcode</h1>
-          <p class="mt-1.5 text-sm text-slate-600">
+          <h1 class="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">Create Local Admin Passcode</h1>
+          <p class="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
             LDAP authentication is currently disabled. Set an initial administrator passcode to unlock the dashboard and configure your LDAP server.
           </p>
 
@@ -68,7 +100,7 @@
             <input type="hidden" name="next_url" value="{{ next_url }}" />
 
             <div>
-              <label for="setup-username" class="block text-xs font-medium text-slate-700 mb-1.5">
+              <label for="setup-username" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Admin Username
               </label>
               <input
@@ -78,12 +110,12 @@
                 value="admin"
                 required
                 autocomplete="username"
-                class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               />
             </div>
 
             <div>
-              <label for="setup-passcode" class="block text-xs font-medium text-slate-700 mb-1.5">
+              <label for="setup-passcode" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Passcode (minimum 8 characters)
               </label>
               <input
@@ -93,12 +125,12 @@
                 minlength="8"
                 required
                 autocomplete="new-password"
-                class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               />
             </div>
 
             <div>
-              <label for="setup-confirm" class="block text-xs font-medium text-slate-700 mb-1.5">
+              <label for="setup-confirm" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Confirm Passcode
               </label>
               <input
@@ -108,20 +140,20 @@
                 minlength="8"
                 required
                 autocomplete="new-password"
-                class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               />
             </div>
 
             <button
               type="submit"
-              class="w-full py-2.5 px-4 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+              class="w-full py-2.5 px-4 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
             >
               Save Admin &amp; Continue
             </button>
           </form>
         {% else %}
-          <h1 class="font-display text-lg font-semibold text-slate-900">Sign in to Dashboard</h1>
-          <p class="mt-1.5 text-sm text-slate-600">
+          <h1 class="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">Sign in to Dashboard</h1>
+          <p class="mt-1.5 text-sm text-slate-600 dark:text-slate-400">
             {% if ldap_enabled %}
               Enter your corporate LDAP credentials ({{ ldap_auth_mode }}).
             {% else %}
@@ -134,7 +166,7 @@
             <input type="hidden" name="next_url" value="{{ next_url }}" />
 
             <div>
-              <label for="username" class="block text-xs font-medium text-slate-700 mb-1.5">
+              <label for="username" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Username
               </label>
               <input
@@ -145,12 +177,12 @@
                 autofocus
                 autocomplete="username"
                 placeholder="{% if ldap_enabled %}jdoe{% else %}admin{% endif %}"
-                class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               />
             </div>
 
             <div>
-              <label for="password" class="block text-xs font-medium text-slate-700 mb-1.5">
+              <label for="password" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">
                 Password
               </label>
               <input
@@ -159,13 +191,13 @@
                 type="password"
                 required
                 autocomplete="current-password"
-                class="w-full px-3 py-2 text-sm bg-white border border-slate-300 rounded-lg text-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               />
             </div>
 
             <button
               type="submit"
-              class="w-full py-2.5 px-4 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+              class="w-full py-2.5 px-4 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
             >
               Sign In
             </button>
@@ -173,9 +205,27 @@
         {% endif %}
       </section>
 
-      <div class="mt-4 text-xs text-slate-500 flex items-center justify-between">
+      <div class="mt-4 text-xs text-slate-500 dark:text-slate-400 flex items-center justify-between">
         <span>GitLab webhook ingestion remains active at <code class="font-mono">/webhook/gitlab</code></span>
       </div>
     </div>
+
+    <script>
+      function syncLoginThemeUI() {
+        const isDark = document.documentElement.classList.contains("dark");
+        const btn = document.getElementById("login-theme-toggle");
+        const label = document.getElementById("login-theme-label");
+        if (btn) btn.setAttribute("aria-pressed", isDark ? "true" : "false");
+        if (label) label.textContent = isDark ? "Light" : "Dark";
+      }
+      function toggleLoginTheme() {
+        const isDark = document.documentElement.classList.toggle("dark");
+        try {
+          localStorage.setItem("foxpipe_theme", isDark ? "dark" : "light");
+        } catch (_e) {}
+        syncLoginThemeUI();
+      }
+      document.addEventListener("DOMContentLoaded", syncLoginThemeUI);
+    </script>
   </body>
 </html>

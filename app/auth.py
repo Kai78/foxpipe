@@ -21,9 +21,9 @@ from app.config import AppConfig
 from app.database import AbstractAuditRepository
 from app.logging_config import get_logger
 
-SESSION_COOKIE_NAME = "pipeline_runner_session"
-CSRF_SALT = "pipeline-runner-csrf-v1"
-SESSION_SALT = "pipeline-runner-session-v1"
+SESSION_COOKIE_NAME = "foxpipe_session"
+CSRF_SALT = "foxpipe-csrf-v1"
+SESSION_SALT = "foxpipe-session-v1"
 
 # Ephemeral in-memory fallback key generated once per process if SESSION_SECRET_KEY is unset.
 _IN_MEMORY_SIGNING_KEY = secrets.token_hex(32)

@@ -1,1 +1,1 @@
-"""GitLab SSH Pipeline Runner package."""
+"""foxpipe package."""

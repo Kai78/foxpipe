@@ -9,6 +9,7 @@ from fastapi.staticfiles import StaticFiles
 
 from app.config import AppConfig, load_config
 from app.database import create_repository
+from app.log_stream import ExecutionLogBroker
 from app.logging_config import configure_logging, get_logger
 from app.routers.dashboard import router as dashboard_router
 from app.routers.webhook import router as webhook_router
@@ -28,10 +29,12 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
 
     configure_logging(config)
     repository = create_repository(config)
-    worker = PipelineWorkerManager(config=config, repository=repository)
+    log_broker = ExecutionLogBroker()
+    worker = PipelineWorkerManager(config=config, repository=repository, log_broker=log_broker)
 
     application.state.config = config
     application.state.repository = repository
+    application.state.log_broker = log_broker
     application.state.worker = worker
 
     @application.on_event("startup")

@@ -7,7 +7,7 @@
       <input type="hidden" name="target" value="detail" />
       <button
         type="submit"
-        class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2"
+        class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
       >
         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
@@ -17,7 +17,7 @@
     </form>
     <a
       href="/"
-      class="px-4 py-2 text-sm font-medium text-slate-700 bg-white border border-slate-300 hover:bg-slate-50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+      class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
     >
       Back to Executions
     </a>
@@ -28,11 +28,11 @@
   <!-- Top Audit Header -->
   <div class="mb-6 flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
     <div class="min-w-0">
-      <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500">
-        <span class="font-mono text-slate-700">{{ record.id }}</span>
+      <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
+        <span class="font-mono text-slate-700 dark:text-slate-300">{{ record.id }}</span>
         {% if record.rerun_of_id %}
           <span aria-hidden="true">·</span>
-          <span>Re-run of <a href="/executions/{{ record.rerun_of_id }}" class="font-mono text-blue-700 hover:underline">{{ record.rerun_of_id }}</a></span>
+          <span>Re-run of <a href="/executions/{{ record.rerun_of_id }}" class="font-mono text-blue-700 dark:text-blue-400 hover:underline">{{ record.rerun_of_id }}</a></span>
         {% endif %}
         <span aria-hidden="true">·</span>
         <span>{{ record.event_name }}</span>
@@ -41,44 +41,44 @@
         <span aria-hidden="true">·</span>
         <span class="font-mono tabular-nums">{{ record.created_at | ts_fmt }}</span>
       </div>
-      <h1 class="mt-2 font-display text-2xl font-bold tracking-tight text-slate-900">
+      <h1 class="mt-2 font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
         {{ record.commit_title or record.mr_title or 'Pipeline Execution' }}
       </h1>
       {% if record.commit_message and record.commit_message != record.commit_title %}
-        <pre class="mt-2 text-sm text-slate-600 whitespace-pre-wrap font-sans">{{ record.commit_message }}</pre>
+        <pre class="mt-2 text-sm text-slate-600 dark:text-slate-400 whitespace-pre-wrap font-sans">{{ record.commit_message }}</pre>
       {% endif %}
     </div>
 
     <div class="flex items-center gap-4 shrink-0">
       {% if record.status.value == 'succeeded' %}
-        <span class="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700">
+        <span class="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
           </svg>
           <span>Succeeded</span>
         </span>
       {% elif record.status.value == 'failed' %}
-        <span class="inline-flex items-center gap-1.5 text-sm font-semibold text-rose-700">
+        <span class="inline-flex items-center gap-1.5 text-sm font-semibold text-rose-700 dark:text-rose-400">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
           </svg>
           <span>Failed</span>
         </span>
       {% else %}
-        <span class="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-700">
+        <span class="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-700 dark:text-amber-400">
           <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
           </svg>
           <span>{{ record.status.value | capitalize }}</span>
         </span>
       {% endif %}
-      <span class="text-slate-300">|</span>
-      <span class="font-mono tabular-nums text-sm text-slate-700">{{ record.total_duration_ms | duration_fmt }}</span>
+      <span class="text-slate-300 dark:text-slate-700">|</span>
+      <span class="font-mono tabular-nums text-sm text-slate-700 dark:text-slate-300">{{ record.total_duration_ms | duration_fmt }}</span>
     </div>
   </div>
 
   {% if record.error_message %}
-    <div class="mb-6 bg-rose-50 border border-rose-200 rounded-xl p-4 text-sm text-rose-800">
+    <div class="mb-6 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-xl p-4 text-sm text-rose-800 dark:text-rose-200">
       <div class="font-semibold">Execution Error</div>
       <div class="mt-1 font-mono text-xs break-all">{{ record.error_message }}</div>
     </div>
@@ -86,10 +86,10 @@
 
   <!-- Context Metadata Grid -->
   <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-    <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-2.5">
-      <h2 class="text-xs font-semibold text-slate-500">Trigger &amp; Author</h2>
-      <div class="text-sm font-medium text-slate-900">{{ record.triggered_by_name }}</div>
-      <div class="text-xs font-mono text-slate-600 space-y-1">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-2.5">
+      <h2 class="text-xs font-semibold text-slate-500 dark:text-slate-400">Trigger &amp; Author</h2>
+      <div class="text-sm font-medium text-slate-900 dark:text-slate-100">{{ record.triggered_by_name }}</div>
+      <div class="text-xs font-mono text-slate-600 dark:text-slate-400 space-y-1">
         {% if record.triggered_by_username %}
           <div>Username: @{{ record.triggered_by_username }}</div>
         {% endif %}
@@ -100,9 +100,9 @@
       </div>
     </div>
 
-    <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-2.5">
-      <h2 class="text-xs font-semibold text-slate-500">Git Reference &amp; Commit</h2>
-      <div class="text-sm font-mono text-slate-900">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-2.5">
+      <h2 class="text-xs font-semibold text-slate-500 dark:text-slate-400">Git Reference &amp; Commit</h2>
+      <div class="text-sm font-mono text-slate-900 dark:text-slate-100">
         {% if record.tag_name %}
           tag {{ record.tag_name }}
         {% elif record.mr_iid %}
@@ -111,23 +111,23 @@
           branch {{ record.branch_name or 'default' }}
         {% endif %}
       </div>
-      <div class="text-xs font-mono text-slate-600 space-y-1">
+      <div class="text-xs font-mono text-slate-600 dark:text-slate-400 space-y-1">
         <div>SHA: {{ record.commit_sha or '—' }}</div>
         <div class="truncate" title="{{ record.git_ssh_url }}">Remote: {{ record.git_ssh_url or '—' }}</div>
         <div>Config: {{ record.pipeline_config_source or 'pending' }}</div>
       </div>
     </div>
 
-    <div class="bg-white border border-slate-200 rounded-xl p-5 space-y-2.5">
-      <h2 class="text-xs font-semibold text-slate-500">Workspace &amp; Cleanup Audit</h2>
-      <div class="text-sm font-medium {% if record.cleanup_verified %}text-emerald-700{% else %}text-amber-700{% endif %}">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-2.5">
+      <h2 class="text-xs font-semibold text-slate-500 dark:text-slate-400">Workspace &amp; Cleanup Audit</h2>
+      <div class="text-sm font-medium {% if record.cleanup_verified %}text-emerald-700 dark:text-emerald-400{% else %}text-amber-700 dark:text-amber-400{% endif %}">
         {% if record.cleanup_verified %}
           Temporary workspace securely deleted
         {% else %}
           Cleanup pending or unverified
         {% endif %}
       </div>
-      <div class="text-xs font-mono text-slate-600 space-y-1">
+      <div class="text-xs font-mono text-slate-600 dark:text-slate-400 space-y-1">
         <div class="truncate" title="{{ record.temp_workspace_path }}">
           Workspace: {{ record.temp_workspace_path or '—' }}
         </div>
@@ -137,41 +137,73 @@
     </div>
   </section>
 
+  <!-- Real-Time Log Stream Output -->
+  <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden mb-6" aria-label="Real-Time Execution Stream">
+    <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Live Execution Log Stream</h2>
+        <span id="detail-stream-status" class="font-mono text-xs text-slate-500 dark:text-slate-400">Connecting...</span>
+      </div>
+      <div class="flex items-center gap-2.5">
+        <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 select-none cursor-pointer">
+          <input id="detail-stream-autoscroll" type="checkbox" checked class="rounded border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-blue-700 focus:ring-blue-600" />
+          <span>Auto-scroll</span>
+        </label>
+        <button
+          type="button"
+          id="detail-stream-pause-btn"
+          onclick="toggleDetailStreamPause()"
+          class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors"
+        >
+          Pause
+        </button>
+      </div>
+    </div>
+    <div
+      id="detail-stream-terminal"
+      class="bg-slate-950 text-slate-100 font-mono text-xs leading-relaxed h-64 overflow-y-auto p-4 space-y-0.5"
+      role="log"
+      aria-live="polite"
+    >
+      <div class="text-slate-400">Connecting to log stream for {{ record.id }}...</div>
+    </div>
+  </section>
+
   <!-- Pipeline Step Output Logs -->
-  <section class="bg-white border border-slate-200 rounded-xl overflow-hidden mb-6">
-    <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between gap-4">
+  <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden mb-6">
+    <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
       <div>
-        <h2 class="font-display text-base font-semibold text-slate-900">Pipeline Step Logs</h2>
-        <p class="text-xs text-slate-500 mt-0.5">
+        <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Pipeline Step Logs</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
           Executed sequentially inside the temporary SSH-cloned repository.
         </p>
       </div>
-      <span class="font-mono tabular-nums text-xs text-slate-500">{{ record.steps | length }} steps</span>
+      <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{{ record.steps | length }} steps</span>
     </div>
 
     {% if record.steps %}
-      <div class="divide-y divide-slate-200">
+      <div class="divide-y divide-slate-200 dark:divide-slate-800">
         {% for step in record.steps %}
           <div class="p-5">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div class="flex items-center gap-3">
-                <span class="font-mono tabular-nums text-xs text-slate-400">0{{ step.step_index }}</span>
-                <span class="text-sm font-semibold text-slate-900">{{ step.name }}</span>
+                <span class="font-mono tabular-nums text-xs text-slate-400 dark:text-slate-500">0{{ step.step_index }}</span>
+                <span class="text-sm font-semibold text-slate-900 dark:text-slate-100">{{ step.name }}</span>
                 {% if step.status == 'succeeded' %}
-                  <span class="text-xs font-medium text-emerald-700">Exit 0</span>
+                  <span class="text-xs font-medium text-emerald-700 dark:text-emerald-400">Exit 0</span>
                 {% else %}
-                  <span class="text-xs font-medium text-rose-700">Exit {{ step.exit_code }}</span>
+                  <span class="text-xs font-medium text-rose-700 dark:text-rose-400">Exit {{ step.exit_code }}</span>
                 {% endif %}
               </div>
-              <span class="font-mono tabular-nums text-xs text-slate-500">{{ step.duration_ms | duration_fmt }}</span>
+              <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{{ step.duration_ms | duration_fmt }}</span>
             </div>
 
-            <div class="mb-3 text-xs font-mono text-slate-600 bg-slate-50 border border-slate-200 rounded-lg px-3 py-2 overflow-x-auto">
+            <div class="mb-3 text-xs font-mono text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3 py-2 overflow-x-auto">
               $ {{ step.command }}
             </div>
 
             {% if step.stdout or step.stderr %}
-              <div class="bg-slate-900 text-slate-100 rounded-lg p-4 font-mono text-xs leading-relaxed overflow-x-auto space-y-2">
+              <div class="bg-slate-900 dark:bg-slate-950 dark:border dark:border-slate-800 text-slate-100 rounded-lg p-4 font-mono text-xs leading-relaxed overflow-x-auto space-y-2">
                 {% if step.stdout %}
                   <pre class="whitespace-pre-wrap break-words">{{ step.stdout }}</pre>
                 {% endif %}
@@ -184,7 +216,7 @@
         {% endfor %}
       </div>
     {% else %}
-      <div class="p-6 text-sm text-slate-500">
+      <div class="p-6 text-sm text-slate-500 dark:text-slate-400">
         {% if record.status.value in ['queued', 'cloning', 'running'] %}
           Pipeline execution is currently in progress. This view refreshes automatically.
         {% else %}
@@ -196,58 +228,58 @@
 
   <!-- Changed Files & Commits -->
   <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
-    <section class="bg-white border border-slate-200 rounded-xl overflow-hidden">
-      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-        <h2 class="font-display text-base font-semibold text-slate-900">Changed Files</h2>
-        <span class="font-mono tabular-nums text-xs text-slate-500">{{ record.changed_files | length }} files</span>
+    <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Changed Files</h2>
+        <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{{ record.changed_files | length }} files</span>
       </div>
       {% if record.changed_files %}
-        <div class="divide-y divide-slate-200 max-h-80 overflow-y-auto">
+        <div class="divide-y divide-slate-200 dark:divide-slate-800 max-h-80 overflow-y-auto">
           {% for file in record.changed_files %}
             <div class="px-5 py-2.5 flex items-center justify-between gap-4 text-xs">
-              <span class="font-mono text-slate-800 break-all">{{ file.path }}</span>
-              <span class="font-medium shrink-0 {% if file.change_type == 'added' %}text-emerald-700{% elif file.change_type == 'removed' %}text-rose-700{% else %}text-amber-700{% endif %}">
+              <span class="font-mono text-slate-800 dark:text-slate-200 break-all">{{ file.path }}</span>
+              <span class="font-medium shrink-0 {% if file.change_type == 'added' %}text-emerald-700 dark:text-emerald-400{% elif file.change_type == 'removed' %}text-rose-700 dark:text-rose-400{% else %}text-amber-700 dark:text-amber-400{% endif %}">
                 {{ file.change_type }}
               </span>
             </div>
           {% endfor %}
         </div>
       {% else %}
-        <div class="p-5 text-sm text-slate-500">No changed file paths reported.</div>
+        <div class="p-5 text-sm text-slate-500 dark:text-slate-400">No changed file paths reported.</div>
       {% endif %}
     </section>
 
-    <section class="bg-white border border-slate-200 rounded-xl overflow-hidden">
-      <div class="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-        <h2 class="font-display text-base font-semibold text-slate-900">Commits</h2>
-        <span class="font-mono tabular-nums text-xs text-slate-500">{{ record.commits | length }} commits</span>
+    <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+      <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+        <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Commits</h2>
+        <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{{ record.commits | length }} commits</span>
       </div>
       {% if record.commits %}
-        <div class="divide-y divide-slate-200 max-h-80 overflow-y-auto">
+        <div class="divide-y divide-slate-200 dark:divide-slate-800 max-h-80 overflow-y-auto">
           {% for c in record.commits %}
             <div class="px-5 py-3 text-xs space-y-1">
               <div class="flex items-center justify-between gap-2">
-                <span class="font-medium text-slate-900">{{ c.title }}</span>
-                <span class="font-mono tabular-nums text-slate-500 shrink-0">{{ c.short_sha }}</span>
+                <span class="font-medium text-slate-900 dark:text-slate-100">{{ c.title }}</span>
+                <span class="font-mono tabular-nums text-slate-500 dark:text-slate-400 shrink-0">{{ c.short_sha }}</span>
               </div>
-              <div class="text-slate-500">
+              <div class="text-slate-500 dark:text-slate-400">
                 {{ c.author_name }}{% if c.author_email %} &lt;{{ c.author_email }}&gt;{% endif %}
               </div>
             </div>
           {% endfor %}
         </div>
       {% else %}
-        <div class="p-5 text-sm text-slate-500">No individual commit records in payload.</div>
+        <div class="p-5 text-sm text-slate-500 dark:text-slate-400">No individual commit records in payload.</div>
       {% endif %}
     </section>
   </div>
 
   <!-- Extracted GitLab Variables Table -->
-  <section class="bg-white border border-slate-200 rounded-xl overflow-hidden">
-    <div class="px-5 py-4 border-b border-slate-200 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
+  <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+    <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
       <div>
-        <h2 class="font-display text-base font-semibold text-slate-900">Extracted GitLab Variables</h2>
-        <p class="text-xs text-slate-500 mt-0.5">
+        <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Extracted GitLab Variables</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
           All environment variables exported to pipeline scripts and logged for auditability.
         </p>
       </div>
@@ -256,22 +288,22 @@
         id="var-filter-input"
         oninput="filterVariables(this.value)"
         placeholder="Filter variable name or value..."
-        class="px-3 py-1.5 text-xs bg-white border border-slate-300 rounded-lg text-slate-900 placeholder:text-slate-400"
+        class="px-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
       />
     </div>
     <div class="overflow-x-auto max-h-96 overflow-y-auto">
       <table class="w-full text-left border-collapse" id="variables-table">
         <thead>
-          <tr class="border-b border-slate-200 bg-slate-50 text-xs font-medium text-slate-500">
+          <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-xs font-medium text-slate-500 dark:text-slate-400">
             <th class="py-2.5 px-5 w-1/3">Variable Name</th>
             <th class="py-2.5 px-5">Value</th>
           </tr>
         </thead>
-        <tbody class="divide-y divide-slate-200 font-mono text-xs">
+        <tbody class="divide-y divide-slate-200 dark:divide-slate-800 font-mono text-xs">
           {% for key, val in sorted_variables %}
-            <tr class="var-row hover:bg-slate-50">
-              <td class="py-2 px-5 text-slate-700 font-medium align-top whitespace-nowrap">{{ key }}</td>
-              <td class="py-2 px-5 text-slate-600 break-all">{{ val or '—' }}</td>
+            <tr class="var-row hover:bg-slate-50 dark:hover:bg-slate-800/50">
+              <td class="py-2 px-5 text-slate-700 dark:text-slate-300 font-medium align-top whitespace-nowrap">{{ key }}</td>
+              <td class="py-2 px-5 text-slate-600 dark:text-slate-400 break-all">{{ val or '—' }}</td>
             </tr>
           {% endfor %}
         </tbody>
@@ -290,10 +322,127 @@
       });
     }
 
-    {% if record.status.value in ['queued', 'cloning', 'running'] %}
-      setTimeout(() => {
-        window.location.reload();
-      }, 1500);
-    {% endif %}
+    const executionId = {{ record.id | tojson }};
+    const startedActive = {{ (record.status.value in ['queued', 'cloning', 'running']) | tojson }};
+    let detailSeq = 0;
+    let detailPaused = false;
+    let detailDone = false;
+    let detailTimer = null;
+    let detailClearedPlaceholder = false;
+
+    function detailLineClass(streamType) {
+      if (streamType === "stderr" || streamType === "error") return "text-rose-300";
+      if (streamType === "cmd") return "text-sky-300";
+      if (streamType === "step") return "text-amber-300 font-semibold mt-1.5";
+      if (streamType === "system") return "text-emerald-300";
+      return "text-slate-100";
+    }
+
+    function appendDetailChunks(chunks) {
+      const terminal = document.getElementById("detail-stream-terminal");
+      if (!terminal || !Array.isArray(chunks) || chunks.length === 0) return;
+
+      if (!detailClearedPlaceholder) {
+        terminal.textContent = "";
+        detailClearedPlaceholder = true;
+      }
+
+      const frag = document.createDocumentFragment();
+      for (const chunk of chunks) {
+        const row = document.createElement("div");
+        row.className = `whitespace-pre-wrap break-words ${detailLineClass(chunk.stream)}`;
+
+        const tsSpan = document.createElement("span");
+        tsSpan.className = "text-slate-500 mr-2 select-none";
+        tsSpan.textContent = `[${chunk.ts || "--:--:--"}]`;
+
+        const textSpan = document.createElement("span");
+        textSpan.textContent = chunk.text || "";
+
+        row.appendChild(tsSpan);
+        row.appendChild(textSpan);
+        frag.appendChild(row);
+      }
+      terminal.appendChild(frag);
+
+      const autoScroll = document.getElementById("detail-stream-autoscroll");
+      if (autoScroll && autoScroll.checked) {
+        terminal.scrollTop = terminal.scrollHeight;
+      }
+    }
+
+    async function pollDetailStream() {
+      if (detailPaused) return;
+      const statusLabel = document.getElementById("detail-stream-status");
+      try {
+        const res = await fetch(
+          `/api/executions/${encodeURIComponent(executionId)}/stream?after_seq=${detailSeq}`,
+          { headers: { Accept: "application/json" } }
+        );
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        appendDetailChunks(data.chunks || []);
+        if (typeof data.next_seq === "number" && data.next_seq > detailSeq) {
+          detailSeq = data.next_seq;
+        }
+        if (data.done) {
+          detailDone = true;
+          if (detailTimer !== null) {
+            clearInterval(detailTimer);
+            detailTimer = null;
+          }
+          if (statusLabel) {
+            statusLabel.textContent = `Completed (${data.status})`;
+            statusLabel.className = `font-mono text-xs ${
+              data.status === "succeeded" ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400"
+            }`;
+          }
+          if (startedActive) {
+            setTimeout(() => window.location.reload(), 500);
+          }
+          return;
+        }
+        if (statusLabel) {
+          statusLabel.textContent = `Streaming (${data.status})`;
+          statusLabel.className = "font-mono text-xs text-blue-700 dark:text-blue-400";
+        }
+      } catch (err) {
+        if (statusLabel) {
+          statusLabel.textContent = `Stream error: ${err.message || "disconnected"}`;
+          statusLabel.className = "font-mono text-xs text-rose-700 dark:text-rose-400";
+        }
+      }
+    }
+
+    function toggleDetailStreamPause() {
+      const btn = document.getElementById("detail-stream-pause-btn");
+      const statusLabel = document.getElementById("detail-stream-status");
+      detailPaused = !detailPaused;
+      if (btn) btn.textContent = detailPaused ? "Resume" : "Pause";
+      if (detailPaused) {
+        if (detailTimer !== null) {
+          clearInterval(detailTimer);
+          detailTimer = null;
+        }
+        if (statusLabel) {
+          statusLabel.textContent = "Paused";
+          statusLabel.className = "font-mono text-xs text-slate-500 dark:text-slate-400";
+        }
+      } else if (!detailDone) {
+        pollDetailStream().then(() => {
+          if (!detailDone && detailTimer === null) {
+            detailTimer = setInterval(pollDetailStream, 300);
+          }
+        });
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      pollDetailStream().then(() => {
+        if (!detailDone && !detailPaused) {
+          detailTimer = setInterval(pollDetailStream, 300);
+        }
+      });
+    });
   </script>
 {% endblock %}

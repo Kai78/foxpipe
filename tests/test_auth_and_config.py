@@ -94,6 +94,8 @@ def test_login_setup_session_and_editable_config_gui(tmp_path: Path) -> None:
         login_page = client.get("/login")
         assert login_page.status_code == 200
         assert "Create Local Admin Passcode" in login_page.text
+        assert 'id="login-theme-toggle"' in login_page.text
+        assert "foxpipe_theme" in login_page.text
         csrf = _extract_csrf(login_page.text)
 
         setup_resp = client.post(
@@ -114,6 +116,8 @@ def test_login_setup_session_and_editable_config_gui(tmp_path: Path) -> None:
         dash_resp = client.get("/")
         assert dash_resp.status_code == 200
         assert "opsadmin" in dash_resp.text
+        assert 'id="theme-toggle-btn"' in dash_resp.text
+        assert "foxpipe_theme" in dash_resp.text
 
         cfg_resp = client.get("/config")
         assert cfg_resp.status_code == 200
@@ -257,7 +261,7 @@ def test_branding_logo_and_customization(tmp_path: Path) -> None:
         login_page = client.get("/login")
         assert login_page.status_code == 200
         assert "<svg" in login_page.text
-        assert "Pipeline Runner" in login_page.text
+        assert "foxpipe" in login_page.text
         csrf = _extract_csrf(login_page.text)
 
         setup_resp = client.post(
@@ -666,5 +670,154 @@ def test_database_vendor_switching_postgresql_and_mariadb(tmp_path: Path) -> Non
         assert sqlite_back.status_code == 303
         assert "notice=" in sqlite_back.headers["location"]
         assert load_config(cfg_file).database.engine == "sqlite"
+
+
+def test_realtime_log_stream_and_replay(tmp_path: Path) -> None:
+    import time
+
+    from app.models import ExecutionRecord, ExecutionStatus
+    from app.pipeline_runner import PipelineStepSpec, execute_pipeline_steps
+
+    # 1. Verify live Popen streaming callback emits step, command, stdout, stderr, and exit lines
+    cfg_file = _write_test_config(tmp_path, auth_enabled=True)
+    app = create_app(cfg_file)
+    cfg = app.state.config
+    streamed: list[tuple[str, str]] = []
+    step_snapshots: list[int] = []
+
+    results, ok, err = execute_pipeline_steps(
+        workspace_dir=tmp_path,
+        steps=[PipelineStepSpec(name="Live Echo", command="echo line-one && echo warn-msg >&2")],
+        gitlab_env={"GITLAB_BRANCH": "main"},
+        config=cfg,
+        execution_id="exec-livecheck",
+        on_output=lambda s, txt: streamed.append((s, txt)),
+        on_step_complete=lambda partial: step_snapshots.append(len(partial)),
+    )
+    assert ok is True
+    assert err == ""
+    assert len(results) == 1
+    assert step_snapshots == [1]
+    assert ("stdout", "line-one") in streamed
+    assert ("stderr", "warn-msg") in streamed
+    assert any(s == "step" and "Live Echo" in txt for s, txt in streamed)
+
+    # 2. Verify /api/executions/{id}/stream auth protection, live delta polling, and DB replay
+    with TestClient(app) as client:
+        unauth = client.get("/api/executions/exec-missing/stream")
+        assert unauth.status_code == 401
+
+        login_page = client.get("/login")
+        csrf = _extract_csrf(login_page.text)
+        client.post(
+            "/login/setup",
+            data={
+                "username": "opsadmin",
+                "passcode": "super-secret-pass",
+                "confirm_passcode": "super-secret-pass",
+                "next_url": "/",
+                "csrf_token": csrf,
+            },
+            follow_redirects=False,
+        )
+
+        # Missing execution returns 404
+        not_found = client.get("/api/executions/exec-does-not-exist/stream")
+        assert not_found.status_code == 404
+
+        # Trigger real simulated webhook execution and poll incremental stream until done
+        sim = client.post("/api/webhook/simulate", json={"event_type": "push"})
+        assert sim.status_code == 202
+        exec_id = sim.json()["execution_id"]
+
+        collected_chunks: list[dict] = []
+        after_seq = 0
+        done = False
+        for _ in range(40):
+            resp = client.get(f"/api/executions/{exec_id}/stream?after_seq={after_seq}")
+            assert resp.status_code == 200
+            data = resp.json()
+            assert data["execution_id"] == exec_id
+            for chunk in data["chunks"]:
+                assert chunk["seq"] > after_seq
+                collected_chunks.append(chunk)
+            after_seq = data["next_seq"]
+            if data["done"]:
+                done = True
+                break
+            time.sleep(0.1)
+
+        assert done is True
+        assert len(collected_chunks) > 0
+        assert any(c["stream"] == "step" for c in collected_chunks)
+
+        # Subsequent poll with latest after_seq returns zero duplicate chunks
+        tail_resp = client.get(f"/api/executions/{exec_id}/stream?after_seq={after_seq}")
+        assert tail_resp.status_code == 200
+        assert tail_resp.json()["chunks"] == []
+        assert tail_resp.json()["done"] is True
+
+        # Historical record not in live broker memory replays from persisted DB record
+        hist = ExecutionRecord(
+            id="exec-hist01",
+            status=ExecutionStatus.SUCCEEDED,
+            event_name="Push Hook",
+            object_kind="push",
+            project_name="hist-repo",
+            project_namespace="group/hist-repo",
+            git_ssh_url="git@gitlab.example.com:group/hist-repo.git",
+            branch_name="main",
+            tag_name="",
+            commit_sha="deadbeef1234",
+            commit_title="Historical build",
+            commit_message="Historical build",
+            triggered_by_name="Alice",
+            triggered_by_username="alice",
+            triggered_by_email="alice@example.com",
+            mr_iid=None,
+            mr_title="",
+            mr_source_branch="",
+            mr_target_branch="",
+            changed_files=[],
+            commits=[],
+            variables={},
+            steps=[
+                {
+                    "step_index": 1,
+                    "name": "Build",
+                    "command": "echo archived-ok",
+                    "exit_code": 0,
+                    "stdout": "archived-ok\n",
+                    "stderr": "",
+                    "duration_ms": 12,
+                    "status": "succeeded",
+                }
+            ],
+            pipeline_config_source=".pipeline.yml",
+            temp_workspace_path="/tmp/none",
+            cleanup_verified=True,
+            clone_duration_ms=25,
+            total_duration_ms=42,
+            error_message="",
+            raw_payload={},
+            created_at=ExecutionRecord.utc_now_iso(),
+        )
+        app.state.repository.create_execution(hist)
+        replay = client.get("/api/executions/exec-hist01/stream?after_seq=0")
+        assert replay.status_code == 200
+        replay_data = replay.json()
+        assert replay_data["done"] is True
+        assert any("archived-ok" in c["text"] for c in replay_data["chunks"])
+
+        # Dashboard and execution detail include the live log stream viewer
+        dash = client.get("/")
+        assert dash.status_code == 200
+        assert "Live Log Stream" in dash.text
+        assert "stream-terminal" in dash.text
+
+        detail = client.get(f"/executions/{exec_id}")
+        assert detail.status_code == 200
+        assert "Live Execution Log Stream" in detail.text
+
 
 
