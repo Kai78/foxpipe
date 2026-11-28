@@ -113,7 +113,7 @@ auth:
 branding:
   # Brand name displayed in sidebar, header, and login page
   brand_name: "foxpipe"
-  # Optional custom logo URL or uploaded /static/branding/... path (empty = default geometric SVG mark)
+  # Optional custom logo URL or uploaded /static/branding/... path (empty = default foxpipe logo)
   logo_path: ""
   # Short subtitle shown on the login page
   login_subtitle: "foxpipe"

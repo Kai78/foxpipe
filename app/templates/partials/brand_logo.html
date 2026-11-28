@@ -1,32 +1,30 @@
-{% macro render_brand_logo(branding, size_class="w-8 h-8") %}
+{% macro render_brand_logo(branding, size_class="w-14 h-14", px_size=56) %}
 <span class="relative inline-flex items-center justify-center {{ size_class }} rounded-lg overflow-hidden shrink-0 select-none">
   {% if branding and branding.logo_path %}
     <img
       src="{{ branding.logo_path }}"
       alt="{{ branding.brand_name }} logo"
+      width="{{ px_size }}"
+      height="{{ px_size }}"
       referrerpolicy="no-referrer"
-      class="w-full h-full object-contain bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg"
+      class="{{ size_class }} object-contain bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 rounded-lg"
       onerror="this.classList.add('hidden'); this.nextElementSibling.classList.remove('hidden');"
     />
-    <span class="hidden w-full h-full inline-flex items-center justify-center bg-slate-900 dark:bg-slate-800 border border-transparent dark:border-slate-700 rounded-lg">
-      <svg class="w-[70%] h-[70%]" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M6 6v12" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" />
-        <path d="M6 9c0 3 12 1 12 5v4" stroke="#3B82F6" stroke-width="2" stroke-linecap="round" />
-        <circle cx="6" cy="6" r="2.25" fill="#F8FAFC" />
-        <circle cx="6" cy="18" r="2.25" fill="#94A3B8" />
-        <circle cx="18" cy="18" r="2.25" fill="#3B82F6" />
-      </svg>
-    </span>
+    <img
+      src="/static/img/default_logo.png?v=2"
+      alt="{{ branding.brand_name }} default logo"
+      width="{{ px_size }}"
+      height="{{ px_size }}"
+      class="hidden {{ size_class }} object-cover border border-slate-200 dark:border-slate-700 rounded-lg"
+    />
   {% else %}
-    <span class="w-full h-full inline-flex items-center justify-center bg-slate-900 dark:bg-slate-800 border border-transparent dark:border-slate-700 rounded-lg">
-      <svg class="w-[70%] h-[70%]" viewBox="0 0 24 24" fill="none" aria-hidden="true">
-        <path d="M6 6v12" stroke="#94A3B8" stroke-width="2" stroke-linecap="round" />
-        <path d="M6 9c0 3 12 1 12 5v4" stroke="#3B82F6" stroke-width="2" stroke-linecap="round" />
-        <circle cx="6" cy="6" r="2.25" fill="#F8FAFC" />
-        <circle cx="6" cy="18" r="2.25" fill="#94A3B8" />
-        <circle cx="18" cy="18" r="2.25" fill="#3B82F6" />
-      </svg>
-    </span>
+    <img
+      src="/static/img/default_logo.png?v=2"
+      alt="{{ branding.brand_name if branding else 'foxpipe' }} logo"
+      width="{{ px_size }}"
+      height="{{ px_size }}"
+      class="{{ size_class }} object-cover border border-slate-200 dark:border-slate-700 rounded-lg"
+    />
   {% endif %}
 </span>
 {% endmacro %}

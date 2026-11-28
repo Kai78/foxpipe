@@ -24,7 +24,8 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/static/css/styles.css" />
+    <link rel="icon" type="image/png" href="/static/img/default_logo.png?v=2" />
+    <link rel="stylesheet" href="/static/css/styles.css?v=4" />
   </head>
   <body class="min-h-screen bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased flex flex-col justify-center py-12 px-4 sm:px-6 transition-colors duration-150">
     <div class="fixed top-4 right-4">
@@ -47,18 +48,18 @@
     </div>
 
     <div class="w-full max-w-md mx-auto">
-      <div class="mb-8 flex items-start gap-3.5">
-        {{ render_brand_logo(branding, "w-11 h-11") }}
-        <div class="min-w-0">
-          <div class="font-display text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
+      <div class="mb-7 flex flex-col items-center text-center gap-4">
+        {{ render_brand_logo(branding, "w-32 h-32", 128) }}
+        <div class="min-w-0 w-full">
+          <div class="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
             {{ branding.brand_name if branding else app_title }}
           </div>
           {% if branding and branding.login_subtitle %}
-            <div class="text-xs font-medium text-slate-600 dark:text-slate-300 mt-0.5 truncate">
+            <div class="text-xs font-medium text-slate-600 dark:text-slate-300 mt-1 truncate">
               {{ branding.login_subtitle }}
             </div>
           {% endif %}
-          <div class="mt-1 text-xs text-slate-500 dark:text-slate-400 flex items-center gap-2">
+          <div class="mt-1.5 text-xs text-slate-500 dark:text-slate-400 flex flex-wrap items-center justify-center gap-2">
             {% if ldap_enabled %}
               <span>LDAP Directory Authentication</span>
               <span aria-hidden="true">·</span>

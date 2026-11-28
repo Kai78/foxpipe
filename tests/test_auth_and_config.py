@@ -257,11 +257,13 @@ def test_branding_logo_and_customization(tmp_path: Path) -> None:
     app = create_app(cfg_file)
 
     with TestClient(app) as client:
-        # Default SVG logo appears on /login
+        # Default logo image appears on /login and is served cleanly
         login_page = client.get("/login")
         assert login_page.status_code == 200
-        assert "<svg" in login_page.text
+        assert "/static/img/default_logo.png" in login_page.text
+        assert 'width="128"' in login_page.text
         assert "foxpipe" in login_page.text
+        assert client.get("/static/img/default_logo.png").status_code == 200
         csrf = _extract_csrf(login_page.text)
 
         setup_resp = client.post(
@@ -277,10 +279,12 @@ def test_branding_logo_and_customization(tmp_path: Path) -> None:
         )
         assert setup_resp.status_code == 303
 
-        # Default SVG logo appears in dashboard header & sidebar
+        # Default logo image appears once on desktop dashboard (sidebar 56px; mobile header link is lg:hidden)
         dash_resp = client.get("/")
         assert dash_resp.status_code == 200
-        assert "<svg" in dash_resp.text
+        assert "/static/img/default_logo.png" in dash_resp.text
+        assert 'width="56"' in dash_resp.text
+        assert 'class="lg:hidden flex items-center gap-2.5 shrink-0' in dash_resp.text
 
         cfg_resp = client.get("/config")
         assert cfg_resp.status_code == 200

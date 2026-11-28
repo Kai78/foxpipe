@@ -25,7 +25,8 @@
       href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@500;600;700&display=swap"
       rel="stylesheet"
     />
-    <link rel="stylesheet" href="/static/css/styles.css" />
+    <link rel="icon" type="image/png" href="/static/img/default_logo.png?v=2" />
+    <link rel="stylesheet" href="/static/css/styles.css?v=4" />
   </head>
   <body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased selection:bg-blue-100 selection:text-blue-900 dark:selection:bg-blue-900 dark:selection:text-blue-100 transition-colors duration-150">
     <div class="min-h-screen flex flex-col lg:flex-row">
@@ -42,12 +43,12 @@
         class="fixed inset-y-0 left-0 z-40 w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between transform -translate-x-full transition-transform duration-200 lg:translate-x-0 lg:static lg:shrink-0"
       >
         <div class="flex-1 min-h-0 flex flex-col">
-          <div class="h-16 px-5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 gap-2 shrink-0">
+          <div class="h-20 px-5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 gap-2 shrink-0">
             <a
               href="/"
-              class="flex items-center gap-2.5 min-w-0 font-display text-base font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap"
+              class="flex items-center gap-3 min-w-0 font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap"
             >
-              {{ render_brand_logo(branding, "w-7 h-7") }}
+              {{ render_brand_logo(branding, "w-14 h-14", 56) }}
               <span class="truncate">{{ branding.brand_name if branding else "foxpipe" }}</span>
             </a>
             <button
@@ -373,7 +374,7 @@
 
       <!-- Main Content Shell -->
       <div class="flex-1 min-w-0 flex flex-col">
-        <header class="h-16 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-8 flex items-center justify-between gap-8">
+        <header class="h-20 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 px-4 sm:px-8 flex items-center justify-between gap-8">
           <div class="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -387,15 +388,15 @@
             </button>
             <a
               href="/"
-              class="flex items-center gap-2 shrink-0 text-slate-900 dark:text-slate-100 hover:opacity-85 transition-opacity"
+              class="lg:hidden flex items-center gap-2.5 shrink-0 text-slate-900 dark:text-slate-100 hover:opacity-85 transition-opacity"
               aria-label="{{ branding.brand_name if branding else 'foxpipe' }} home"
             >
-              {{ render_brand_logo(branding, "w-7 h-7") }}
-              <span class="lg:hidden font-display text-sm font-bold tracking-tight whitespace-nowrap">
+              {{ render_brand_logo(branding, "w-11 h-11", 44) }}
+              <span class="font-display text-base font-bold tracking-tight whitespace-nowrap">
                 {{ branding.brand_name if branding else "foxpipe" }}
               </span>
             </a>
-            <span aria-hidden="true" class="h-4 w-px bg-slate-200 dark:bg-slate-700 shrink-0"></span>
+            <span aria-hidden="true" class="lg:hidden h-4 w-px bg-slate-200 dark:bg-slate-700 shrink-0"></span>
             <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400 min-w-0">
               {% for crumb in breadcrumbs %}
                 {% if not loop.last %}
