@@ -1,11 +1,14 @@
-"""Non-blocking background pipeline worker pool."""
+"""Non-blocking background pipeline worker pool with explicit FIFO queue tracking."""
 
 from __future__ import annotations
 
-import time
-from concurrent.futures import Future, ThreadPoolExecutor
-from dataclasses import asdict
+from collections import deque
+from concurrent.futures import Future
+from dataclasses import asdict, dataclass
 from pathlib import Path
+import threading
+import time
+from typing import Any
 
 from app.config import AppConfig
 from app.database import AbstractAuditRepository
@@ -17,11 +20,23 @@ from app.git_service import (
 from app.log_stream import ExecutionLogBroker
 from app.logging_config import get_logger
 from app.models import ExecutionRecord, ExecutionStatus, GitLabContext, PipelineStepResult
-from app.pipeline_runner import execute_pipeline_steps, load_repository_pipeline_steps
+from app.pipeline_runner import (
+    PipelineStepSpec,
+    execute_pipeline_steps,
+    load_repository_pipeline_steps,
+)
+
+
+@dataclass(slots=True)
+class _QueuedTask:
+    record: ExecutionRecord
+    context: GitLabContext
+    config_override: AppConfig | None
+    future: Future[None]
 
 
 class PipelineWorkerManager:
-    """Executes webhook-triggered pipelines asynchronously in a bounded worker pool."""
+    """Executes webhook-triggered pipelines asynchronously using an explicit bounded FIFO queue."""
 
     def __init__(
         self,
@@ -32,14 +47,25 @@ class PipelineWorkerManager:
         self._config = config
         self._repository = repository
         self._log_broker = log_broker or ExecutionLogBroker()
-        self._executor = ThreadPoolExecutor(
-            max_workers=config.pipeline.max_background_workers,
-            thread_name_prefix="pipeline-worker",
-        )
+        self._lock = threading.RLock()
+        self._idle_cond = threading.Condition(self._lock)
+        self._max_workers = max(1, int(config.pipeline.max_background_workers))
+        self._pending_queue: deque[_QueuedTask] = deque()
+        self._active_jobs: dict[str, dict[str, Any]] = {}
+        self._active_threads: set[threading.Thread] = set()
+        self._shutting_down = False
 
     def set_repository(self, repository: AbstractAuditRepository) -> None:
         """Swap the active audit repository at runtime (e.g. SQLite <-> PostgreSQL/MariaDB)."""
-        self._repository = repository
+        with self._lock:
+            self._repository = repository
+
+    def update_config(self, config: AppConfig) -> None:
+        """Apply updated runtime concurrency settings and dispatch queued runs if capacity grew."""
+        with self._lock:
+            self._config = config
+            self._max_workers = max(1, int(config.pipeline.max_background_workers))
+            self._dispatch_locked()
 
     def submit(
         self,
@@ -47,27 +73,143 @@ class PipelineWorkerManager:
         context: GitLabContext,
         config_override: AppConfig | None = None,
     ) -> Future[None]:
-        """Enqueue a pipeline execution and return immediately without blocking the webhook."""
+        """Enqueue a pipeline execution in FIFO order and return immediately without blocking."""
         logger = get_logger()
         ref_label = record.branch_name or record.tag_name or "default"
-        self._log_broker.init_stream(record.id, status=record.status.value)
-        self._log_broker.append(
-            record.id,
-            "system",
-            f"Queued execution {record.id} ({record.event_name} on {record.project_namespace or record.project_name} @ {ref_label}).",
-        )
-        logger.info(
-            "[%s] Webhook accepted (%s on %s / %s). Queued for background processing.",
-            record.id,
-            record.event_name,
-            record.project_name,
-            ref_label,
-        )
-        return self._executor.submit(self._run_pipeline, record, context, config_override)
+        future: Future[None] = Future()
+
+        with self._lock:
+            if self._shutting_down:
+                future.set_exception(RuntimeError("Pipeline worker pool is shutting down."))
+                return future
+
+            self._pending_queue.append(
+                _QueuedTask(
+                    record=record,
+                    context=context,
+                    config_override=config_override,
+                    future=future,
+                )
+            )
+            will_queue = len(self._active_jobs) >= self._max_workers
+            queue_pos = len(self._pending_queue) if will_queue else 0
+
+            self._log_broker.init_stream(record.id, status=record.status.value)
+            if will_queue:
+                self._log_broker.append(
+                    record.id,
+                    "system",
+                    f"Queued execution {record.id} at FIFO position #{queue_pos} ({len(self._active_jobs)}/{self._max_workers} workers busy).",
+                )
+            else:
+                self._log_broker.append(
+                    record.id,
+                    "system",
+                    f"Queued execution {record.id} ({record.event_name} on {record.project_namespace or record.project_name} @ {ref_label}).",
+                )
+
+            logger.info(
+                "[%s] Webhook accepted (%s on %s / %s). Queued for background processing (queue_pos=%s).",
+                record.id,
+                record.event_name,
+                record.project_name,
+                ref_label,
+                queue_pos if will_queue else "immediate",
+            )
+            self._dispatch_locked()
+
+        return future
+
+    def get_queue_position(self, execution_id: str) -> int | None:
+        """Return 1-based FIFO queue position if waiting for a worker slot, else None."""
+        with self._lock:
+            for idx, item in enumerate(self._pending_queue, start=1):
+                if item.record.id == execution_id:
+                    return idx
+        return None
+
+    def get_queue_snapshot(self) -> dict[str, Any]:
+        """Return a thread-safe snapshot of active and queued pipeline executions."""
+        with self._lock:
+            active_list = [dict(job) for job in self._active_jobs.values()]
+            queued_list = [
+                {
+                    "position": idx,
+                    "id": item.record.id,
+                    "status": item.record.status.value,
+                    "project_name": item.record.project_name,
+                    "project_namespace": item.record.project_namespace,
+                    "event_name": item.record.event_name,
+                    "ref": item.record.tag_name or item.record.branch_name or "default",
+                    "triggered_by_name": item.record.triggered_by_name,
+                    "triggered_by_username": item.record.triggered_by_username,
+                    "created_at": item.record.created_at,
+                }
+                for idx, item in enumerate(self._pending_queue, start=1)
+            ]
+            return {
+                "max_workers": self._max_workers,
+                "active_count": len(active_list),
+                "queued_count": len(queued_list),
+                "active": active_list,
+                "queued": queued_list,
+            }
 
     def shutdown(self, wait: bool = True) -> None:
-        """Gracefully shut down the background worker pool."""
-        self._executor.shutdown(wait=wait)
+        """Gracefully drain queued/active pipelines and shut down worker threads."""
+        with self._lock:
+            self._shutting_down = True
+            if wait:
+                while self._pending_queue or self._active_jobs or self._active_threads:
+                    self._idle_cond.wait(timeout=0.5)
+
+    def _dispatch_locked(self) -> None:
+        """Start queued tasks while active worker slots are available."""
+        while self._pending_queue and len(self._active_jobs) < self._max_workers:
+            task = self._pending_queue.popleft()
+            rec = task.record
+            self._active_jobs[rec.id] = {
+                "id": rec.id,
+                "status": rec.status.value,
+                "project_name": rec.project_name,
+                "project_namespace": rec.project_namespace,
+                "event_name": rec.event_name,
+                "ref": rec.tag_name or rec.branch_name or "default",
+                "triggered_by_name": rec.triggered_by_name,
+                "triggered_by_username": rec.triggered_by_username,
+                "started_at": rec.created_at,
+            }
+            thread = threading.Thread(
+                target=self._worker_entry,
+                args=(task,),
+                name=f"pipeline-worker-{rec.id}",
+                daemon=True,
+            )
+            self._active_threads.add(thread)
+            thread.start()
+
+    def _worker_entry(self, task: _QueuedTask) -> None:
+        try:
+            self._run_pipeline(task.record, task.context, task.config_override)
+            if not task.future.done():
+                task.future.set_result(None)
+        except BaseException as exc:
+            if not task.future.done():
+                task.future.set_exception(exc)
+        finally:
+            current = threading.current_thread()
+            with self._lock:
+                self._active_jobs.pop(task.record.id, None)
+                self._active_threads.discard(current)
+                self._dispatch_locked()
+                if not self._pending_queue and not self._active_jobs:
+                    self._idle_cond.notify_all()
+
+    def _set_active_status(self, execution_id: str, status_value: str) -> None:
+        with self._lock:
+            entry = self._active_jobs.get(execution_id)
+            if entry is not None:
+                entry["status"] = status_value
 
     def _run_pipeline(
         self,
@@ -82,6 +224,7 @@ class PipelineWorkerManager:
 
         record.started_at = ExecutionRecord.utc_now_iso()
         record.status = ExecutionStatus.CLONING
+        self._set_active_status(record.id, ExecutionStatus.CLONING.value)
         self._repository.update_execution(record)
         self._log_broker.set_status(record.id, ExecutionStatus.CLONING.value)
         self._log_broker.append(
@@ -127,11 +270,30 @@ class PipelineWorkerManager:
             record.variables = updated_env
 
             record.status = ExecutionStatus.RUNNING
-            self._repository.update_execution(record)
-            self._log_broker.set_status(record.id, ExecutionStatus.RUNNING.value)
+            self._set_active_status(record.id, ExecutionStatus.RUNNING.value)
 
             steps, config_source = load_repository_pipeline_steps(workspace_dir, effective_config)
             record.pipeline_config_source = config_source
+
+            # Pre-populate the full step plan (pending = about to run) before step 1 begins
+            step_plan: list[dict[str, Any]] = [
+                {
+                    "step_index": idx,
+                    "name": spec.name,
+                    "command": spec.command,
+                    "exit_code": None,
+                    "stdout": "",
+                    "stderr": "",
+                    "duration_ms": 0,
+                    "status": "pending",
+                }
+                for idx, spec in enumerate(steps, start=1)
+            ]
+            record.steps = [dict(item) for item in step_plan]
+            self._repository.update_execution(record)
+            self._log_broker.set_status(record.id, ExecutionStatus.RUNNING.value)
+            self._log_broker.set_steps(record.id, record.steps)
+
             self._log_broker.append(
                 record.id,
                 "system",
@@ -147,9 +309,25 @@ class PipelineWorkerManager:
             def _emit_live_line(stream_name: str, text: str) -> None:
                 self._log_broker.append(record.id, stream_name, text)
 
+            def _mark_step_running(step_idx: int, _spec: PipelineStepSpec) -> None:
+                if 1 <= step_idx <= len(step_plan):
+                    step_plan[step_idx - 1]["status"] = "running"
+                    record.steps = [dict(item) for item in step_plan]
+                    self._repository.update_execution(record)
+                    self._log_broker.set_steps(record.id, record.steps)
+
             def _persist_step_progress(partial_steps: list[PipelineStepResult]) -> None:
-                record.steps = [asdict(step) for step in partial_steps]
+                for step_res in partial_steps:
+                    if 1 <= step_res.step_index <= len(step_plan):
+                        step_plan[step_res.step_index - 1] = asdict(step_res)
+                if partial_steps and partial_steps[-1].status == "failed":
+                    failed_idx = partial_steps[-1].step_index
+                    for rem in step_plan:
+                        if int(rem.get("step_index", 0)) > failed_idx and rem.get("status") == "pending":
+                            rem["status"] = "skipped"
+                record.steps = [dict(item) for item in step_plan]
                 self._repository.update_execution(record)
+                self._log_broker.set_steps(record.id, record.steps)
 
             step_results, all_passed, error_msg = execute_pipeline_steps(
                 workspace_dir=workspace_dir,
@@ -159,10 +337,19 @@ class PipelineWorkerManager:
                 execution_id=record.id,
                 on_output=_emit_live_line,
                 on_step_complete=_persist_step_progress,
+                on_step_start=_mark_step_running,
             )
-            record.steps = [asdict(step) for step in step_results]
+            for step_res in step_results:
+                if 1 <= step_res.step_index <= len(step_plan):
+                    step_plan[step_res.step_index - 1] = asdict(step_res)
+            if not all_passed:
+                for rem in step_plan:
+                    if rem.get("status") == "pending":
+                        rem["status"] = "skipped"
+            record.steps = [dict(item) for item in step_plan]
             record.error_message = error_msg
             record.status = ExecutionStatus.SUCCEEDED if all_passed else ExecutionStatus.FAILED
+            self._log_broker.set_steps(record.id, record.steps)
 
         except Exception as exc:
             logger.exception("[%s] Pipeline execution failed: %s", record.id, exc)
@@ -179,6 +366,7 @@ class PipelineWorkerManager:
             record.total_duration_ms = int((time.monotonic() - overall_start) * 1000)
             record.finished_at = ExecutionRecord.utc_now_iso()
             self._repository.update_execution(record)
+            self._log_broker.set_steps(record.id, record.steps)
             self._log_broker.append(
                 record.id,
                 "system",

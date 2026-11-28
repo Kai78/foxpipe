@@ -8,6 +8,8 @@ coverage/
 !.env.example
 __pycache__/
 .pytest_cache/
+.py_deps/
+.venv/
 data/
 logs/
 keys/

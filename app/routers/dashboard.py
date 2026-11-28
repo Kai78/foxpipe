@@ -48,6 +48,7 @@ from app.database import (
 from app.git_service import generate_ssh_keypair, get_ssh_key_status
 from app.logging_config import configure_logging, get_logger, read_recent_log_lines
 from app.routers.webhook import rerun_execution_by_id
+from app.stats import compute_pipeline_statistics
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
 BRANDING_UPLOAD_DIR = Path(__file__).resolve().parent.parent / "static" / "branding"
@@ -130,6 +131,24 @@ def _require_user(request: Request) -> AuthenticatedUser | RedirectResponse:
         return user
     next_target = quote_plus(request.url.path + (f"?{request.url.query}" if request.url.query else ""))
     return RedirectResponse(url=f"/login?next={next_target}", status_code=status.HTTP_303_SEE_OTHER)
+
+
+def _get_shell_activity_context(request: Request) -> dict[str, object]:
+    """Fetch last 10 webhook events and queue snapshot for the Recent Activity drawer."""
+    repository = request.app.state.repository
+    worker = getattr(request.app.state, "worker", None)
+    recent_activity = repository.list_executions(limit=10, offset=0)
+    queue_snapshot = (
+        worker.get_queue_snapshot()
+        if worker is not None
+        else {"max_workers": 1, "active_count": 0, "queued_count": 0, "active": [], "queued": []}
+    )
+    queue_positions = {q["id"]: q["position"] for q in queue_snapshot.get("queued", [])}
+    return {
+        "recent_activity": recent_activity,
+        "queue_snapshot": queue_snapshot,
+        "queue_positions": queue_positions,
+    }
 
 
 def _require_post_auth_and_csrf(request: Request, csrf_token: str) -> AuthenticatedUser:
@@ -321,7 +340,10 @@ async def dashboard_home(
             "csrf_token": create_csrf_token(auth_check.username),
             "active_nav": "executions",
             "page_title": "Executions",
-            "breadcrumbs": [config.branding.brand_name, "Executions"],
+            "breadcrumbs": [
+                {"label": config.branding.brand_name, "href": "/"},
+                {"label": "Executions", "href": "/"},
+            ],
             "app_title": config.server.app_title,
             "branding": config.branding,
             "auth_enabled": config.auth.enabled,
@@ -337,6 +359,45 @@ async def dashboard_home(
             "notice": notice,
             "error": error,
             "rerun_id": rerun_id,
+            **_get_shell_activity_context(request),
+        },
+    )
+
+
+@router.get("/statistics", response_class=HTMLResponse)
+async def statistics_view(
+    request: Request,
+    days: str = "all",
+) -> Response:
+    """Render visual pipeline statistics, trend charts, and repository/user analytics."""
+    auth_check = _require_user(request)
+    if isinstance(auth_check, RedirectResponse):
+        return auth_check
+
+    config = request.app.state.config
+    repository = request.app.state.repository
+    records = repository.list_executions(limit=500, offset=0)
+    stats = compute_pipeline_statistics(records, days=days)
+    db_info = repository.get_database_info()
+
+    return templates.TemplateResponse(
+        request,
+        "statistics.html",
+        {
+            "current_user": auth_check,
+            "csrf_token": create_csrf_token(auth_check.username),
+            "active_nav": "statistics",
+            "page_title": "Visual Statistics",
+            "breadcrumbs": [
+                {"label": config.branding.brand_name, "href": "/"},
+                {"label": "Statistics", "href": "/statistics"},
+            ],
+            "app_title": config.server.app_title,
+            "branding": config.branding,
+            "auth_enabled": config.auth.enabled,
+            "stats": stats,
+            "db_info": db_info,
+            **_get_shell_activity_context(request),
         },
     )
 
@@ -355,6 +416,16 @@ async def execution_detail(request: Request, execution_id: str) -> Response:
     if not record:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Execution record not found.")
 
+    recent_ids = [r.id for r in repository.list_executions(limit=200, offset=0)]
+    newer_execution_id: str | None = None
+    older_execution_id: str | None = None
+    if record.id in recent_ids:
+        pos = recent_ids.index(record.id)
+        if pos > 0:
+            newer_execution_id = recent_ids[pos - 1]
+        if pos + 1 < len(recent_ids):
+            older_execution_id = recent_ids[pos + 1]
+
     sorted_variables = sorted(record.variables.items(), key=lambda item: item[0])
     db_info = repository.get_database_info()
 
@@ -366,13 +437,20 @@ async def execution_detail(request: Request, execution_id: str) -> Response:
             "csrf_token": create_csrf_token(auth_check.username),
             "active_nav": "executions",
             "page_title": f"Run {record.id}",
-            "breadcrumbs": [config.branding.brand_name, "Executions", record.id],
+            "breadcrumbs": [
+                {"label": config.branding.brand_name, "href": "/"},
+                {"label": "Executions", "href": "/"},
+                {"label": record.id, "href": f"/executions/{record.id}"},
+            ],
             "app_title": config.server.app_title,
             "branding": config.branding,
             "auth_enabled": config.auth.enabled,
             "record": record,
+            "newer_execution_id": newer_execution_id,
+            "older_execution_id": older_execution_id,
             "sorted_variables": sorted_variables,
             "db_info": db_info,
+            **_get_shell_activity_context(request),
         },
     )
 
@@ -458,6 +536,18 @@ async def configuration_view(
         f"{item.name} :: {item.command}" for item in config.pipeline.default_scripts
     )
 
+    active_sec = _safe_section(section)
+    section_labels = {
+        "branding": "General & Branding",
+        "security": "Security",
+        "webhook": "Webhook & Events",
+        "ssh": "SSH Keys & Cloning",
+        "pipeline": "Workspace & Workers",
+        "storage": "Database & Logs",
+        "yaml": "YAML Inspector",
+        "all": "All Sections",
+    }
+
     return templates.TemplateResponse(
         request,
         "config.html",
@@ -466,7 +556,11 @@ async def configuration_view(
             "csrf_token": create_csrf_token(auth_check.username),
             "active_nav": "config",
             "page_title": "Configuration & Security",
-            "breadcrumbs": [config.branding.brand_name, "Configuration"],
+            "breadcrumbs": [
+                {"label": config.branding.brand_name, "href": "/"},
+                {"label": "Configuration", "href": "/config"},
+                {"label": section_labels.get(active_sec, "Configuration"), "href": f"/config?section={active_sec}"},
+            ],
             "app_title": config.server.app_title,
             "branding": config.branding,
             "auth_enabled": config.auth.enabled,
@@ -480,11 +574,12 @@ async def configuration_view(
             "available_dbs": available_dbs,
             "ssh_status": ssh_status,
             "local_users": local_users,
-            "active_section": _safe_section(section),
+            "active_section": active_sec,
             "default_scripts_text": default_scripts_text,
             "config_yaml_text": get_redacted_yaml_preview(config),
             "notice": notice,
             "error": error,
+            **_get_shell_activity_context(request),
         },
     )
 
@@ -765,6 +860,9 @@ async def save_general_configuration(
 
         save_config_to_yaml(config)
         configure_logging(config)
+        worker = getattr(request.app.state, "worker", None)
+        if worker is not None:
+            worker.update_config(config)
         get_logger().info("Configuration updated via GUI by '%s'.", user.username)
 
         return RedirectResponse(
@@ -1010,7 +1108,10 @@ async def logs_view(
             "csrf_token": create_csrf_token(auth_check.username),
             "active_nav": "logs",
             "page_title": "Audit Logs",
-            "breadcrumbs": [config.branding.brand_name, "Audit Logs"],
+            "breadcrumbs": [
+                {"label": config.branding.brand_name, "href": "/"},
+                {"label": "Audit Logs", "href": "/logs"},
+            ],
             "app_title": config.server.app_title,
             "branding": config.branding,
             "auth_enabled": config.auth.enabled,
@@ -1019,5 +1120,6 @@ async def logs_view(
             "level_filter": level.upper(),
             "limit": safe_limit,
             "db_info": db_info,
+            **_get_shell_activity_context(request),
         },
     )

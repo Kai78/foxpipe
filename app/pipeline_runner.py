@@ -120,6 +120,7 @@ def execute_pipeline_steps(
     execution_id: str,
     on_output: Callable[[str, str], None] | None = None,
     on_step_complete: Callable[[list[PipelineStepResult]], None] | None = None,
+    on_step_start: Callable[[int, PipelineStepSpec], None] | None = None,
 ) -> tuple[list[PipelineStepResult], bool, str]:
     """Execute resolved pipeline steps sequentially inside the cloned workspace."""
     logger = get_logger()
@@ -130,6 +131,8 @@ def execute_pipeline_steps(
 
     for idx, step in enumerate(steps, start=1):
         logger.info("[%s] Running step %d/%d: '%s'", execution_id, idx, len(steps), step.name)
+        if on_step_start is not None:
+            on_step_start(idx, step)
         if on_output is not None:
             on_output("step", f"Step {idx}/{len(steps)}: {step.name}")
             on_output("cmd", f"$ {step.command}")

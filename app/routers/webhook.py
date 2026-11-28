@@ -224,6 +224,9 @@ async def receive_gitlab_webhook(request: Request) -> JSONResponse:
 
     headers = {k: v for k, v in request.headers.items()}
     record, _ = _enqueue_webhook(request, payload, headers)
+    worker = getattr(request.app.state, "worker", None)
+    queue_snap = worker.get_queue_snapshot() if worker is not None else {"active_count": 0, "queued_count": 0}
+    queue_pos = worker.get_queue_position(record.id) if worker is not None else None
 
     return JSONResponse(
         status_code=status.HTTP_202_ACCEPTED,
@@ -235,6 +238,9 @@ async def receive_gitlab_webhook(request: Request) -> JSONResponse:
             "project": record.project_namespace,
             "branch": record.branch_name,
             "tag": record.tag_name,
+            "queue_position": queue_pos,
+            "queued_count": queue_snap.get("queued_count", 0),
+            "active_count": queue_snap.get("active_count", 0),
             "message": "Webhook accepted; repository clone and pipeline execution queued in background.",
         },
     )
@@ -267,6 +273,9 @@ async def simulate_local_webhook(request: Request) -> JSONResponse:
     repo_info = ensure_sample_bare_repository()
     headers, payload = build_simulated_webhook_payload(event_type, repo_info)
     record, _ = _enqueue_webhook(request, payload, headers)
+    worker = getattr(request.app.state, "worker", None)
+    queue_snap = worker.get_queue_snapshot() if worker is not None else {"active_count": 0, "queued_count": 0}
+    queue_pos = worker.get_queue_position(record.id) if worker is not None else None
 
     return JSONResponse(
         status_code=status.HTTP_202_ACCEPTED,
@@ -275,6 +284,9 @@ async def simulate_local_webhook(request: Request) -> JSONResponse:
             "execution_id": record.id,
             "status": record.status.value,
             "event": record.event_name,
+            "queue_position": queue_pos,
+            "queued_count": queue_snap.get("queued_count", 0),
+            "active_count": queue_snap.get("active_count", 0),
             "redirect_url": f"/executions/{record.id}",
         },
     )
@@ -372,6 +384,9 @@ async def api_rerun_execution(request: Request, execution_id: str) -> JSONRespon
     user = _require_api_session(request)
     verify_same_origin(request)
     new_record = rerun_execution_by_id(request, execution_id, requested_by=user.username)
+    worker = getattr(request.app.state, "worker", None)
+    queue_snap = worker.get_queue_snapshot() if worker is not None else {"active_count": 0, "queued_count": 0}
+    queue_pos = worker.get_queue_position(new_record.id) if worker is not None else None
     return JSONResponse(
         status_code=status.HTTP_202_ACCEPTED,
         content={
@@ -379,9 +394,58 @@ async def api_rerun_execution(request: Request, execution_id: str) -> JSONRespon
             "execution_id": new_record.id,
             "rerun_of_id": new_record.rerun_of_id,
             "status": new_record.status.value,
+            "queue_position": queue_pos,
+            "queued_count": queue_snap.get("queued_count", 0),
+            "active_count": queue_snap.get("active_count", 0),
             "redirect_url": f"/executions/{new_record.id}",
         },
     )
+
+
+@router.get("/api/queue")
+async def api_queue_status(request: Request) -> dict[str, Any]:
+    """Return active workers and FIFO-queued pipelines."""
+    _require_api_session(request)
+    worker = getattr(request.app.state, "worker", None)
+    if worker is None:
+        return {"max_workers": 1, "active_count": 0, "queued_count": 0, "active": [], "queued": []}
+    return worker.get_queue_snapshot()
+
+
+@router.get("/api/recent-activity")
+async def api_recent_activity(request: Request, limit: int = 10) -> dict[str, Any]:
+    """Return the last 10 webhook events received plus live queue summary."""
+    _require_api_session(request)
+    repository = request.app.state.repository
+    worker = getattr(request.app.state, "worker", None)
+    safe_limit = max(1, min(limit, 25))
+    records = repository.list_executions(limit=safe_limit, offset=0)
+    queue_snap = (
+        worker.get_queue_snapshot()
+        if worker is not None
+        else {"max_workers": 1, "active_count": 0, "queued_count": 0, "active": [], "queued": []}
+    )
+    queue_positions = {q["id"]: q["position"] for q in queue_snap.get("queued", [])}
+    return {
+        "queue": queue_snap,
+        "events": [
+            {
+                "id": r.id,
+                "status": r.status.value,
+                "event_name": r.event_name,
+                "object_kind": r.object_kind,
+                "project_name": r.project_name,
+                "project_namespace": r.project_namespace or r.project_name,
+                "ref": r.tag_name or (f"!{r.mr_iid}" if r.mr_iid else r.branch_name or "default"),
+                "triggered_by_name": r.triggered_by_name,
+                "triggered_by_username": r.triggered_by_username,
+                "total_duration_ms": r.total_duration_ms,
+                "created_at": r.created_at,
+                "queue_position": queue_positions.get(r.id),
+            }
+            for r in records
+        ],
+    }
 
 
 @router.get("/api/executions/{execution_id}/stream")
@@ -390,13 +454,17 @@ async def api_stream_execution_logs(
     execution_id: str,
     after_seq: int = 0,
 ) -> dict[str, Any]:
-    """Return incremental real-time execution output lines for polling log viewers."""
+    """Return incremental real-time execution output lines and live step progress."""
     _require_api_session(request)
     record = request.app.state.repository.get_execution(execution_id)
     if not record:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Execution not found.")
 
     broker = getattr(request.app.state, "log_broker", None)
+    worker = getattr(request.app.state, "worker", None)
+    queue_snap = worker.get_queue_snapshot() if worker is not None else {"max_workers": 1, "active_count": 0, "queued_count": 0}
+    queue_pos = worker.get_queue_position(record.id) if worker is not None else None
+
     if broker is None:
         return {
             "execution_id": record.id,
@@ -407,6 +475,12 @@ async def api_stream_execution_logs(
             "total_duration_ms": record.total_duration_ms,
             "cleanup_verified": record.cleanup_verified,
             "error_message": record.error_message,
+            "pipeline_config_source": record.pipeline_config_source,
+            "steps": record.steps,
+            "queue_position": queue_pos,
+            "queued_count": queue_snap.get("queued_count", 0),
+            "active_count": queue_snap.get("active_count", 0),
+            "max_workers": queue_snap.get("max_workers", 1),
             "chunks": [],
         }
 
@@ -416,6 +490,13 @@ async def api_stream_execution_logs(
     payload["total_duration_ms"] = record.total_duration_ms
     payload["cleanup_verified"] = record.cleanup_verified
     payload["error_message"] = record.error_message
+    payload["pipeline_config_source"] = record.pipeline_config_source
+    if not payload.get("steps") and record.steps:
+        payload["steps"] = record.steps
+    payload["queue_position"] = queue_pos
+    payload["queued_count"] = queue_snap.get("queued_count", 0)
+    payload["active_count"] = queue_snap.get("active_count", 0)
+    payload["max_workers"] = queue_snap.get("max_workers", 1)
     return payload
 
 

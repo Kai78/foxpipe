@@ -1,7 +1,34 @@
 {% extends "base.html" %}
 
 {% block header_action %}
-  <div class="flex items-center gap-2.5 shrink-0">
+  <div class="flex items-center gap-2 shrink-0">
+    {% if newer_execution_id or older_execution_id %}
+      <div class="hidden sm:inline-flex items-center border border-slate-300 dark:border-slate-700 rounded-lg overflow-hidden bg-white dark:bg-slate-800">
+        {% if newer_execution_id %}
+          <a
+            href="/executions/{{ newer_execution_id }}"
+            title="Newer execution ({{ newer_execution_id }})"
+            class="px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
+          >
+            &larr; Newer
+          </a>
+        {% else %}
+          <span class="px-3 py-2 text-xs font-medium text-slate-300 dark:text-slate-600 select-none whitespace-nowrap">&larr; Newer</span>
+        {% endif %}
+        <span aria-hidden="true" class="h-4 w-px bg-slate-200 dark:bg-slate-700"></span>
+        {% if older_execution_id %}
+          <a
+            href="/executions/{{ older_execution_id }}"
+            title="Older execution ({{ older_execution_id }})"
+            class="px-3 py-2 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
+          >
+            Older &rarr;
+          </a>
+        {% else %}
+          <span class="px-3 py-2 text-xs font-medium text-slate-300 dark:text-slate-600 select-none whitespace-nowrap">Older &rarr;</span>
+        {% endif %}
+      </div>
+    {% endif %}
     <form method="post" action="/executions/{{ record.id }}/rerun">
       <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
       <input type="hidden" name="target" value="detail" />
@@ -84,8 +111,85 @@
     </div>
   {% endif %}
 
+  <!-- Execution Section Navigator -->
+  <nav
+    id="execution-section-nav"
+    aria-label="Execution sections"
+    class="sticky top-2 z-20 mb-6 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+  >
+    <div class="flex items-center gap-1 overflow-x-auto min-w-0">
+      <a
+        href="#section-overview"
+        data-section-link="section-overview"
+        onclick="return navigateExecutionSection(event, 'section-overview')"
+        class="exec-nav-link px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 bg-slate-900 dark:bg-blue-600 text-white"
+      >
+        Overview
+      </a>
+      <a
+        href="#section-steps"
+        data-section-link="section-steps"
+        onclick="return navigateExecutionSection(event, 'section-steps')"
+        class="exec-nav-link px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+      >
+        Pipeline Steps <span class="font-mono tabular-nums opacity-75">({{ record.steps | length }})</span>
+      </a>
+      <a
+        href="#section-stream"
+        data-section-link="section-stream"
+        onclick="return navigateExecutionSection(event, 'section-stream')"
+        class="exec-nav-link px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+      >
+        Live Stream
+      </a>
+      <a
+        href="#section-step-logs"
+        data-section-link="section-step-logs"
+        onclick="return navigateExecutionSection(event, 'section-step-logs')"
+        class="exec-nav-link px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+      >
+        Step Logs <span class="font-mono tabular-nums opacity-75">({{ record.steps | length }})</span>
+      </a>
+      <a
+        href="#section-changes"
+        data-section-link="section-changes"
+        onclick="return navigateExecutionSection(event, 'section-changes')"
+        class="exec-nav-link px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+      >
+        Files &amp; Commits <span class="font-mono tabular-nums opacity-75">({{ (record.changed_files | length) + (record.commits | length) }})</span>
+      </a>
+      <a
+        href="#section-variables"
+        data-section-link="section-variables"
+        onclick="return navigateExecutionSection(event, 'section-variables')"
+        class="exec-nav-link px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+      >
+        Variables <span class="font-mono tabular-nums opacity-75">({{ sorted_variables | length }})</span>
+      </a>
+    </div>
+
+    <div class="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg shrink-0" role="group" aria-label="Section display mode">
+      <button
+        type="button"
+        id="exec-view-mode-all"
+        onclick="setExecutionViewMode('all')"
+        class="px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs"
+      >
+        All Sections
+      </button>
+      <button
+        type="button"
+        id="exec-view-mode-focus"
+        onclick="setExecutionViewMode('focus')"
+        class="px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+      >
+        Single Section
+      </button>
+    </div>
+  </nav>
+
   <!-- Context Metadata Grid -->
-  <section class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
+  <section id="section-overview" data-exec-section="section-overview" class="scroll-mt-20 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-2.5">
       <h2 class="text-xs font-semibold text-slate-500 dark:text-slate-400">Trigger &amp; Author</h2>
       <div class="text-sm font-medium text-slate-900 dark:text-slate-100">{{ record.triggered_by_name }}</div>
@@ -137,8 +241,36 @@
     </div>
   </section>
 
+  <!-- Pipeline Steps Visualization -->
+  <section id="section-steps" data-exec-section="section-steps" class="scroll-mt-20 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden mb-6" aria-label="Pipeline Steps Visualization">
+    <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Pipeline Steps</h2>
+        <span class="text-xs text-slate-500 dark:text-slate-400">Executed, active, and upcoming stages</span>
+      </div>
+      <div class="flex items-center gap-3 shrink-0">
+        <span id="detail-steps-meta" class="font-mono text-xs text-slate-500 dark:text-slate-400">
+          {{ record.pipeline_config_source or record.status.value }}
+        </span>
+        <button
+          type="button"
+          onclick="toggleSectionCollapse('section-steps', this)"
+          aria-expanded="true"
+          class="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+        >
+          Collapse
+        </button>
+      </div>
+    </div>
+    <div data-section-body class="p-5 bg-slate-50/60 dark:bg-slate-950/40">
+      <div id="detail-steps-visualizer">
+        <div class="text-xs text-slate-500 dark:text-slate-400">Loading pipeline steps...</div>
+      </div>
+    </div>
+  </section>
+
   <!-- Real-Time Log Stream Output -->
-  <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden mb-6" aria-label="Real-Time Execution Stream">
+  <section id="section-stream" data-exec-section="section-stream" class="scroll-mt-20 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden mb-6" aria-label="Real-Time Execution Stream">
     <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
       <div class="flex items-center gap-3 min-w-0">
         <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Live Execution Log Stream</h2>
@@ -157,9 +289,18 @@
         >
           Pause
         </button>
+        <button
+          type="button"
+          onclick="toggleSectionCollapse('section-stream', this)"
+          aria-expanded="true"
+          class="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white ml-1"
+        >
+          Collapse
+        </button>
       </div>
     </div>
     <div
+      data-section-body
       id="detail-stream-terminal"
       class="bg-slate-950 text-slate-100 font-mono text-xs leading-relaxed h-64 overflow-y-auto p-4 space-y-0.5"
       role="log"
@@ -170,7 +311,7 @@
   </section>
 
   <!-- Pipeline Step Output Logs -->
-  <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden mb-6">
+  <section id="section-step-logs" data-exec-section="section-step-logs" class="scroll-mt-20 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden mb-6">
     <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-4">
       <div>
         <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Pipeline Step Logs</h2>
@@ -178,9 +319,20 @@
           Executed sequentially inside the temporary SSH-cloned repository.
         </p>
       </div>
-      <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{{ record.steps | length }} steps</span>
+      <div class="flex items-center gap-3 shrink-0">
+        <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{{ record.steps | length }} steps</span>
+        <button
+          type="button"
+          onclick="toggleSectionCollapse('section-step-logs', this)"
+          aria-expanded="true"
+          class="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+        >
+          Collapse
+        </button>
+      </div>
     </div>
 
+    <div data-section-body>
     {% if record.steps %}
       <div class="divide-y divide-slate-200 dark:divide-slate-800">
         {% for step in record.steps %}
@@ -191,8 +343,14 @@
                 <span class="text-sm font-semibold text-slate-900 dark:text-slate-100">{{ step.name }}</span>
                 {% if step.status == 'succeeded' %}
                   <span class="text-xs font-medium text-emerald-700 dark:text-emerald-400">Exit 0</span>
+                {% elif step.status == 'failed' %}
+                  <span class="text-xs font-medium text-rose-700 dark:text-rose-400">Exit {{ step.exit_code if step.exit_code is not none else 'error' }}</span>
+                {% elif step.status == 'running' %}
+                  <span class="text-xs font-medium text-blue-700 dark:text-blue-400">Running...</span>
+                {% elif step.status == 'skipped' %}
+                  <span class="text-xs font-medium text-slate-400 dark:text-slate-500">Skipped</span>
                 {% else %}
-                  <span class="text-xs font-medium text-rose-700 dark:text-rose-400">Exit {{ step.exit_code }}</span>
+                  <span class="text-xs font-medium text-amber-700 dark:text-amber-400">About to run</span>
                 {% endif %}
               </div>
               <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{{ step.duration_ms | duration_fmt }}</span>
@@ -224,10 +382,11 @@
         {% endif %}
       </div>
     {% endif %}
+    </div>
   </section>
 
   <!-- Changed Files & Commits -->
-  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+  <div id="section-changes" data-exec-section="section-changes" class="scroll-mt-20 grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
     <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
       <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
         <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Changed Files</h2>
@@ -275,7 +434,7 @@
   </div>
 
   <!-- Extracted GitLab Variables Table -->
-  <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+  <section id="section-variables" data-exec-section="section-variables" class="scroll-mt-20 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
     <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
       <div>
         <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Extracted GitLab Variables</h2>
@@ -283,15 +442,25 @@
           All environment variables exported to pipeline scripts and logged for auditability.
         </p>
       </div>
-      <input
-        type="search"
-        id="var-filter-input"
-        oninput="filterVariables(this.value)"
-        placeholder="Filter variable name or value..."
-        class="px-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
-      />
+      <div class="flex items-center gap-3">
+        <input
+          type="search"
+          id="var-filter-input"
+          oninput="filterVariables(this.value)"
+          placeholder="Filter variable name or value..."
+          class="px-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500"
+        />
+        <button
+          type="button"
+          onclick="toggleSectionCollapse('section-variables', this)"
+          aria-expanded="true"
+          class="text-xs font-medium text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white shrink-0"
+        >
+          Collapse
+        </button>
+      </div>
     </div>
-    <div class="overflow-x-auto max-h-96 overflow-y-auto">
+    <div data-section-body class="overflow-x-auto max-h-96 overflow-y-auto">
       <table class="w-full text-left border-collapse" id="variables-table">
         <thead>
           <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-xs font-medium text-slate-500 dark:text-slate-400">
@@ -324,6 +493,13 @@
 
     const executionId = {{ record.id | tojson }};
     const startedActive = {{ (record.status.value in ['queued', 'cloning', 'running']) | tojson }};
+    const initialVisualizerData = {
+      status: {{ record.status.value | tojson }},
+      steps: {{ record.steps | tojson }},
+      pipeline_config_source: {{ record.pipeline_config_source | tojson }},
+      clone_duration_ms: {{ record.clone_duration_ms | tojson }},
+      queue_position: {{ (queue_positions.get(record.id) if queue_positions is defined else None) | tojson }},
+    };
     let detailSeq = 0;
     let detailPaused = false;
     let detailDone = false;
@@ -385,6 +561,13 @@
         if (typeof data.next_seq === "number" && data.next_seq > detailSeq) {
           detailSeq = data.next_seq;
         }
+        if (typeof window.renderPipelineStepsVisualizer === "function") {
+          window.renderPipelineStepsVisualizer(
+            document.getElementById("detail-steps-visualizer"),
+            document.getElementById("detail-steps-meta"),
+            data
+          );
+        }
         if (data.done) {
           detailDone = true;
           if (detailTimer !== null) {
@@ -403,7 +586,10 @@
           return;
         }
         if (statusLabel) {
-          statusLabel.textContent = `Streaming (${data.status})`;
+          statusLabel.textContent =
+            data.status === "queued" && data.queue_position
+              ? `Queued (#${data.queue_position})`
+              : `Streaming (${data.status})`;
           statusLabel.className = "font-mono text-xs text-blue-700 dark:text-blue-400";
         }
       } catch (err) {
@@ -437,7 +623,144 @@
       }
     }
 
+    let activeSectionId = "section-overview";
+    let executionViewMode = "all";
+
+    function highlightExecutionNav(sectionId) {
+      activeSectionId = sectionId;
+      document.querySelectorAll(".exec-nav-link").forEach((link) => {
+        const target = link.getAttribute("data-section-link");
+        if (target === sectionId) {
+          link.className =
+            "exec-nav-link px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 bg-slate-900 dark:bg-blue-600 text-white";
+        } else {
+          link.className =
+            "exec-nav-link px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800";
+        }
+      });
+    }
+
+    function expandSectionBody(sectionId) {
+      const sec = document.getElementById(sectionId);
+      if (!sec) return;
+      const body = sec.querySelector("[data-section-body]");
+      if (body && body.classList.contains("hidden")) {
+        body.classList.remove("hidden");
+      }
+      const btn = sec.querySelector("button[onclick*='toggleSectionCollapse']");
+      if (btn) {
+        btn.textContent = "Collapse";
+        btn.setAttribute("aria-expanded", "true");
+      }
+    }
+
+    function toggleSectionCollapse(sectionId, btn) {
+      const sec = document.getElementById(sectionId);
+      if (!sec) return;
+      const body = sec.querySelector("[data-section-body]");
+      if (!body) return;
+      const collapsed = body.classList.toggle("hidden");
+      if (btn) {
+        btn.textContent = collapsed ? "Expand" : "Collapse";
+        btn.setAttribute("aria-expanded", collapsed ? "false" : "true");
+      }
+    }
+
+    function setExecutionViewMode(mode) {
+      executionViewMode = mode === "focus" ? "focus" : "all";
+      try {
+        sessionStorage.setItem("foxpipe_exec_view_mode", executionViewMode);
+      } catch (_e) {}
+
+      const allBtn = document.getElementById("exec-view-mode-all");
+      const focusBtn = document.getElementById("exec-view-mode-focus");
+      const activeCls =
+        "px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs";
+      const inactiveCls =
+        "px-2.5 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white";
+      if (allBtn) allBtn.className = executionViewMode === "all" ? activeCls : inactiveCls;
+      if (focusBtn) focusBtn.className = executionViewMode === "focus" ? activeCls : inactiveCls;
+
+      document.querySelectorAll("[data-exec-section]").forEach((sec) => {
+        const secId = sec.getAttribute("data-exec-section");
+        if (executionViewMode === "focus") {
+          if (secId === activeSectionId) {
+            sec.classList.remove("hidden");
+            expandSectionBody(secId);
+          } else {
+            sec.classList.add("hidden");
+          }
+        } else {
+          sec.classList.remove("hidden");
+        }
+      });
+    }
+
+    function navigateExecutionSection(event, sectionId) {
+      if (event) event.preventDefault();
+      highlightExecutionSectionAndFocus(sectionId, true);
+      if (window.history && window.history.replaceState) {
+        window.history.replaceState(null, "", `#${sectionId}`);
+      }
+      return false;
+    }
+
+    function highlightExecutionSectionAndFocus(sectionId, shouldScroll) {
+      highlightExecutionNav(sectionId);
+      expandSectionBody(sectionId);
+      if (executionViewMode === "focus") {
+        setExecutionViewMode("focus");
+        return;
+      }
+      if (shouldScroll) {
+        const sec = document.getElementById(sectionId);
+        if (sec) {
+          sec.scrollIntoView({ behavior: "smooth", block: "start" });
+        }
+      }
+    }
+
+    function initExecutionSectionNav() {
+      let savedMode = "all";
+      try {
+        savedMode = sessionStorage.getItem("foxpipe_exec_view_mode") || "all";
+      } catch (_e) {}
+
+      const hashId = (window.location.hash || "").replace(/^#/, "");
+      if (hashId && document.querySelector(`[data-exec-section="${hashId}"]`)) {
+        highlightExecutionNav(hashId);
+      }
+
+      if (savedMode === "focus") {
+        setExecutionViewMode("focus");
+      }
+
+      if (typeof IntersectionObserver !== "undefined") {
+        const observer = new IntersectionObserver(
+          (entries) => {
+            if (executionViewMode === "focus") return;
+            for (const entry of entries) {
+              if (entry.isIntersecting) {
+                const secId = entry.target.getAttribute("data-exec-section");
+                if (secId) highlightExecutionNav(secId);
+              }
+            }
+          },
+          { rootMargin: "-20% 0px -65% 0px", threshold: 0.01 }
+        );
+        document.querySelectorAll("[data-exec-section]").forEach((el) => observer.observe(el));
+      }
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
+      initExecutionSectionNav();
+      if (typeof window.renderPipelineStepsVisualizer === "function") {
+        window.renderPipelineStepsVisualizer(
+          document.getElementById("detail-steps-visualizer"),
+          document.getElementById("detail-steps-meta"),
+          initialVisualizerData
+        );
+      }
       pollDetailStream().then(() => {
         if (!detailDone && !detailPaused) {
           detailTimer = setInterval(pollDetailStream, 300);

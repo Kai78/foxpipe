@@ -26,7 +26,7 @@
       rel="stylesheet"
     />
     <link rel="icon" type="image/png" href="/static/img/default_logo.png?v=2" />
-    <link rel="stylesheet" href="/static/css/styles.css?v=4" />
+    <link rel="stylesheet" href="/static/css/styles.css?v=5" />
   </head>
   <body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased selection:bg-blue-100 selection:text-blue-900 dark:selection:bg-blue-900 dark:selection:text-blue-100 transition-colors duration-150">
     <div class="min-h-screen flex flex-col lg:flex-row">
@@ -74,6 +74,16 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3.75 12h16.5m-16.5 3.75h16.5M3.75 19.5h16.5M5.625 4.5h12.75a1.875 1.875 0 010 3.75H5.625a1.875 1.875 0 010-3.75z" />
               </svg>
               <span>Executions</span>
+            </a>
+
+            <a
+              href="/statistics"
+              class="flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 {% if active_nav == 'statistics' %}bg-slate-900 dark:bg-blue-600 text-white{% else %}text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800{% endif %}"
+            >
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
+              </svg>
+              <span>Statistics</span>
             </a>
 
             <!-- Configuration + Embedded Sidebar Tree -->
@@ -399,17 +409,52 @@
             <span aria-hidden="true" class="lg:hidden h-4 w-px bg-slate-200 dark:bg-slate-700 shrink-0"></span>
             <nav aria-label="Breadcrumb" class="flex items-center gap-2 text-sm text-slate-500 dark:text-slate-400 min-w-0">
               {% for crumb in breadcrumbs %}
-                {% if not loop.last %}
-                  <span class="truncate">{{ crumb }}</span>
-                  <span aria-hidden="true" class="text-slate-300 dark:text-slate-600">/</span>
+                {% set crumb_label = crumb.label if crumb is mapping else crumb %}
+                {% set crumb_href = crumb.href if crumb is mapping else None %}
+                {% if crumb_href %}
+                  <a
+                    href="{{ crumb_href }}"
+                    {% if loop.last %}aria-current="page"{% endif %}
+                    class="truncate transition-colors hover:text-slate-900 dark:hover:text-slate-100 hover:underline underline-offset-4 {% if loop.last %}font-medium text-slate-900 dark:text-slate-100{% endif %}"
+                  >
+                    {{ crumb_label }}
+                  </a>
                 {% else %}
-                  <span class="font-medium text-slate-900 dark:text-slate-100 truncate">{{ crumb }}</span>
+                  <span class="truncate {% if loop.last %}font-medium text-slate-900 dark:text-slate-100{% endif %}">
+                    {{ crumb_label }}
+                  </span>
+                {% endif %}
+                {% if not loop.last %}
+                  <span aria-hidden="true" class="text-slate-300 dark:text-slate-600 shrink-0">/</span>
                 {% endif %}
               {% endfor %}
             </nav>
           </div>
 
           <div class="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              id="recent-activity-toggle-btn"
+              onclick="toggleRecentActivityDrawer(true)"
+              aria-controls="recent-activity-drawer"
+              aria-expanded="false"
+              class="inline-flex items-center gap-2 px-3.5 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            >
+              <svg class="w-4 h-4 shrink-0 text-slate-500 dark:text-slate-400" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>Recent Activity</span>
+              <span id="recent-activity-count" class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">
+                {{ recent_activity | length if recent_activity is defined else 0 }}
+              </span>
+              {% if queue_snapshot is defined and queue_snapshot.queued_count > 0 %}
+                <span id="recent-activity-queued-hint" class="font-mono tabular-nums text-xs text-amber-700 dark:text-amber-400">
+                  · {{ queue_snapshot.queued_count }} queued
+                </span>
+              {% else %}
+                <span id="recent-activity-queued-hint" class="hidden font-mono tabular-nums text-xs text-amber-700 dark:text-amber-400"></span>
+              {% endif %}
+            </button>
             {% block header_action %}{% endblock %}
           </div>
         </header>
@@ -419,6 +464,126 @@
         </main>
       </div>
     </div>
+
+    <!-- Recent Activity Slide-Over Drawer -->
+    <div
+      id="recent-activity-backdrop"
+      class="fixed inset-0 z-40 bg-slate-900/40 dark:bg-black/60 hidden"
+      onclick="toggleRecentActivityDrawer(false)"
+    ></div>
+    <aside
+      id="recent-activity-drawer"
+      role="dialog"
+      aria-modal="true"
+      aria-label="Recent Activity"
+      aria-hidden="true"
+      class="fixed inset-y-0 right-0 z-50 w-full max-w-sm bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-xl flex flex-col transform translate-x-full transition-transform duration-200"
+    >
+      <div class="h-20 px-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+        <div class="min-w-0">
+          <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100 truncate">Recent Activity</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 truncate">Last 10 webhook events received</p>
+        </div>
+        <div class="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onclick="refreshRecentActivity()"
+            aria-label="Refresh recent activity"
+            title="Refresh recent activity"
+            class="p-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
+            </svg>
+          </button>
+          <button
+            type="button"
+            onclick="toggleRecentActivityDrawer(false)"
+            aria-label="Close Recent Activity"
+            class="p-2 text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 rounded-lg transition-colors"
+          >
+            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+            </svg>
+          </button>
+        </div>
+      </div>
+
+      <div
+        id="recent-activity-queue-bar"
+        class="px-5 py-2.5 bg-slate-50 dark:bg-slate-950/70 border-b border-slate-200 dark:border-slate-800 font-mono tabular-nums text-xs text-slate-600 dark:text-slate-300 flex items-center justify-between gap-2 shrink-0"
+      >
+        <span>
+          Workers: {{ queue_snapshot.active_count if queue_snapshot is defined else 0 }}/{{ queue_snapshot.max_workers if queue_snapshot is defined else 1 }} active
+        </span>
+        <span class="{% if queue_snapshot is defined and queue_snapshot.queued_count > 0 %}text-amber-700 dark:text-amber-400 font-medium{% else %}text-slate-500 dark:text-slate-400{% endif %}">
+          {{ queue_snapshot.queued_count if queue_snapshot is defined else 0 }} queued
+        </span>
+      </div>
+
+      <div id="recent-activity-list" class="flex-1 overflow-y-auto divide-y divide-slate-200 dark:divide-slate-800">
+        {% if recent_activity is defined and recent_activity %}
+          {% for item in recent_activity %}
+            <a
+              href="/executions/{{ item.id }}"
+              class="block px-5 py-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors"
+            >
+              <div class="flex items-start gap-3">
+                <div class="mt-0.5 shrink-0" title="{{ item.status.value }}">
+                  {% if item.status.value == 'succeeded' %}
+                    <svg class="w-4 h-4 text-emerald-600 dark:text-emerald-400" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24" aria-label="Succeeded">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                  {% elif item.status.value == 'failed' %}
+                    <svg class="w-4 h-4 text-rose-600 dark:text-rose-400" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24" aria-label="Failed">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M9.75 9.75l4.5 4.5m0-4.5l-4.5 4.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                  {% elif item.status.value in ['running', 'cloning'] %}
+                    <svg class="w-4 h-4 text-blue-600 dark:text-blue-400 animate-spin" fill="none" viewBox="0 0 24 24" aria-label="{{ item.status.value | capitalize }}">
+                      <circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="3"></circle>
+                      <path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z"></path>
+                    </svg>
+                  {% else %}
+                    <svg class="w-4 h-4 text-amber-600 dark:text-amber-400" fill="none" stroke="currentColor" stroke-width="2.1" viewBox="0 0 24 24" aria-label="Queued">
+                      <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+                    </svg>
+                  {% endif %}
+                </div>
+                <div class="min-w-0 flex-1">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="text-sm font-medium text-slate-900 dark:text-slate-100 truncate">
+                      {{ item.project_namespace or item.project_name }}
+                    </span>
+                    <span class="font-mono tabular-nums text-[11px] text-slate-400 dark:text-slate-500 shrink-0">
+                      {{ item.id }}
+                    </span>
+                  </div>
+                  <div class="mt-0.5 text-xs text-slate-600 dark:text-slate-300 flex items-center gap-1.5 truncate">
+                    <span class="truncate">{{ item.triggered_by_name }}</span>
+                    {% if item.triggered_by_username %}
+                      <span class="font-mono text-slate-400 dark:text-slate-500 truncate">@{{ item.triggered_by_username }}</span>
+                    {% endif %}
+                  </div>
+                  <div class="mt-1 text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 truncate">
+                    <span>{{ item.event_name }}</span>
+                    <span aria-hidden="true">·</span>
+                    <span class="font-mono truncate">{{ item.tag_name or ('!' ~ item.mr_iid if item.mr_iid else item.branch_name or 'default') }}</span>
+                    {% if queue_positions is defined and item.id in queue_positions %}
+                      <span aria-hidden="true">·</span>
+                      <span class="font-mono font-medium text-amber-700 dark:text-amber-400">Queue #{{ queue_positions[item.id] }}</span>
+                    {% endif %}
+                  </div>
+                </div>
+              </div>
+            </a>
+          {% endfor %}
+        {% else %}
+          <div class="px-5 py-10 text-center text-xs text-slate-500 dark:text-slate-400">
+            No webhook events received yet.
+          </div>
+        {% endif %}
+      </div>
+    </aside>
 
     <script>
       function syncThemeToggleUI() {
@@ -491,6 +656,481 @@
         }
         return true;
       }
+
+      function createSvgElement(tag, attrs) {
+        const el = document.createElementNS("http://www.w3.org/2000/svg", tag);
+        for (const [k, v] of Object.entries(attrs || {})) {
+          el.setAttribute(k, v);
+        }
+        return el;
+      }
+
+      window.createStatusIconSvg = function (statusVal, sizeClass) {
+        const cls = sizeClass || "w-4 h-4";
+        if (statusVal === "succeeded") {
+          const svg = createSvgElement("svg", {
+            class: `${cls} text-emerald-600 dark:text-emerald-400 shrink-0`,
+            fill: "none",
+            stroke: "currentColor",
+            "stroke-width": "2.1",
+            viewBox: "0 0 24 24",
+            "aria-label": "Succeeded",
+          });
+          svg.appendChild(
+            createSvgElement("path", {
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round",
+              d: "M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
+            })
+          );
+          return svg;
+        }
+        if (statusVal === "failed") {
+          const svg = createSvgElement("svg", {
+            class: `${cls} text-rose-600 dark:text-rose-400 shrink-0`,
+            fill: "none",
+            stroke: "currentColor",
+            "stroke-width": "2.1",
+            viewBox: "0 0 24 24",
+            "aria-label": "Failed",
+          });
+          svg.appendChild(
+            createSvgElement("path", {
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round",
+              d: "M9.75 9.75l4.5 4.5m0-4.5l-4.5 4.5M21 12a9 9 0 11-18 0 9 9 0 0118 0z",
+            })
+          );
+          return svg;
+        }
+        if (statusVal === "running" || statusVal === "cloning") {
+          const svg = createSvgElement("svg", {
+            class: `${cls} text-blue-600 dark:text-blue-400 animate-spin shrink-0`,
+            fill: "none",
+            viewBox: "0 0 24 24",
+            "aria-label": statusVal === "cloning" ? "Cloning" : "Running",
+          });
+          svg.appendChild(
+            createSvgElement("circle", {
+              class: "opacity-25",
+              cx: "12",
+              cy: "12",
+              r: "10",
+              stroke: "currentColor",
+              "stroke-width": "3",
+            })
+          );
+          svg.appendChild(
+            createSvgElement("path", {
+              class: "opacity-75",
+              fill: "currentColor",
+              d: "M4 12a8 8 0 018-8v3a5 5 0 00-5 5H4z",
+            })
+          );
+          return svg;
+        }
+        if (statusVal === "skipped") {
+          const svg = createSvgElement("svg", {
+            class: `${cls} text-slate-400 dark:text-slate-500 shrink-0`,
+            fill: "none",
+            stroke: "currentColor",
+            "stroke-width": "2",
+            viewBox: "0 0 24 24",
+            "aria-label": "Skipped",
+          });
+          svg.appendChild(
+            createSvgElement("path", {
+              "stroke-linecap": "round",
+              "stroke-linejoin": "round",
+              d: "M15 12H9m12 0a9 9 0 11-18 0 9 9 0 0118 0z",
+            })
+          );
+          return svg;
+        }
+        const svg = createSvgElement("svg", {
+          class: `${cls} text-amber-600 dark:text-amber-400 shrink-0`,
+          fill: "none",
+          stroke: "currentColor",
+          "stroke-width": "2.1",
+          viewBox: "0 0 24 24",
+          "aria-label": "Pending",
+        });
+        svg.appendChild(
+          createSvgElement("path", {
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+            d: "M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z",
+          })
+        );
+        return svg;
+      };
+
+      function formatStepDurationMs(ms) {
+        if (!ms || ms <= 0) return "0 ms";
+        if (ms < 1000) return `${ms} ms`;
+        return `${(ms / 1000).toFixed(2)}s`;
+      }
+
+      window.renderPipelineStepsVisualizer = function (containerEl, metaEl, data) {
+        if (!containerEl) return;
+        const statusVal = (data && data.status) || "queued";
+        const rawSteps = Array.isArray(data && data.steps) ? data.steps : [];
+        const configSource = (data && data.pipeline_config_source) || "";
+        const queuePos = data && data.queue_position;
+
+        let nodes = [];
+        if (rawSteps.length > 0) {
+          nodes = rawSteps.map((s, i) => ({
+            index: s.step_index || i + 1,
+            name: s.name || `Step ${i + 1}`,
+            command: s.command || "",
+            status: s.status || "pending",
+            duration_ms: s.duration_ms || 0,
+            exit_code: s.exit_code,
+          }));
+        } else {
+          // Pre-step lifecycle stages before repository .pipeline.yml is parsed
+          const queueStatus =
+            statusVal === "queued"
+              ? "running"
+              : statusVal === "failed"
+              ? "succeeded"
+              : "succeeded";
+          const cloneStatus =
+            statusVal === "cloning"
+              ? "running"
+              : statusVal === "queued"
+              ? "pending"
+              : statusVal === "failed"
+              ? "failed"
+              : "succeeded";
+          const loadStatus =
+            statusVal === "running"
+              ? "running"
+              : statusVal === "succeeded"
+              ? "succeeded"
+              : statusVal === "failed"
+              ? "skipped"
+              : "pending";
+          const runStatus =
+            statusVal === "succeeded"
+              ? "succeeded"
+              : statusVal === "failed"
+              ? "skipped"
+              : "pending";
+
+          nodes = [
+            {
+              index: 1,
+              name: queuePos ? `Queue (#${queuePos})` : "Worker Slot",
+              command: "Assign background pipeline worker",
+              status: queueStatus,
+              duration_ms: 0,
+            },
+            {
+              index: 2,
+              name: "Clone Repository",
+              command: "git clone via SSH deploy key",
+              status: cloneStatus,
+              duration_ms: (data && data.clone_duration_ms) || 0,
+            },
+            {
+              index: 3,
+              name: "Load Pipeline Steps",
+              command: "Read .pipeline.yml / default scripts",
+              status: loadStatus,
+              duration_ms: 0,
+            },
+            {
+              index: 4,
+              name: "Execute Scripts",
+              command: "Run steps sequentially in workspace",
+              status: runStatus,
+              duration_ms: 0,
+            },
+          ];
+        }
+
+        if (metaEl) {
+          if (rawSteps.length > 0) {
+            const doneCount = nodes.filter((n) => n.status === "succeeded").length;
+            const runningNode = nodes.find((n) => n.status === "running");
+            const pendingCount = nodes.filter((n) => n.status === "pending").length;
+            const parts = [];
+            if (configSource) parts.push(configSource);
+            parts.push(`${doneCount}/${nodes.length} completed`);
+            if (runningNode) parts.push(`Running: ${runningNode.name}`);
+            else if (pendingCount > 0) parts.push(`${pendingCount} upcoming`);
+            metaEl.textContent = parts.join(" · ");
+          } else if (statusVal === "queued") {
+            metaEl.textContent = queuePos
+              ? `Queued at FIFO position #${queuePos} · waiting for worker slot`
+              : "Queued · waiting for worker slot";
+          } else if (statusVal === "cloning") {
+            metaEl.textContent = "Cloning repository to discover pipeline steps...";
+          } else {
+            metaEl.textContent = "No script steps recorded";
+          }
+        }
+
+        containerEl.textContent = "";
+        const track = document.createElement("div");
+        track.className = "flex items-stretch gap-2 overflow-x-auto pb-1";
+
+        nodes.forEach((node, idx) => {
+          const st = node.status || "pending";
+          const card = document.createElement("div");
+          let cardBorder = "border-slate-200 dark:border-slate-700 bg-slate-50/80 dark:bg-slate-950/60";
+          let statusLabel = "About to run";
+          let statusTone = "text-slate-500 dark:text-slate-400";
+
+          if (st === "succeeded") {
+            cardBorder = "border-emerald-200 dark:border-emerald-900/70 bg-emerald-50/60 dark:bg-emerald-950/30";
+            statusLabel = node.duration_ms ? `Completed · ${formatStepDurationMs(node.duration_ms)}` : "Completed";
+            statusTone = "text-emerald-700 dark:text-emerald-400";
+          } else if (st === "failed") {
+            cardBorder = "border-rose-200 dark:border-rose-900/70 bg-rose-50/70 dark:bg-rose-950/35";
+            statusLabel = node.exit_code !== null && node.exit_code !== undefined
+              ? `Failed · exit ${node.exit_code}`
+              : "Failed";
+            statusTone = "text-rose-700 dark:text-rose-400";
+          } else if (st === "running") {
+            cardBorder = "border-blue-300 dark:border-blue-700 bg-blue-50/70 dark:bg-blue-950/40";
+            statusLabel = "Running...";
+            statusTone = "text-blue-700 dark:text-blue-300 font-medium";
+          } else if (st === "skipped") {
+            cardBorder = "border-slate-200 dark:border-slate-800 bg-slate-100/70 dark:bg-slate-900/60 opacity-75";
+            statusLabel = "Skipped";
+            statusTone = "text-slate-400 dark:text-slate-500";
+          } else {
+            cardBorder = "border-dashed border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900/80";
+            statusLabel = "About to run";
+            statusTone = "text-amber-700 dark:text-amber-400";
+          }
+
+          card.className = `min-w-[180px] max-w-[230px] flex-1 rounded-lg border px-3 py-2.5 flex flex-col justify-between gap-1.5 shrink-0 ${cardBorder}`;
+          card.setAttribute("data-step-status", st);
+
+          const topRow = document.createElement("div");
+          topRow.className = "flex items-center gap-2 min-w-0";
+          topRow.appendChild(window.createStatusIconSvg(st, "w-4 h-4"));
+
+          const titleSpan = document.createElement("span");
+          titleSpan.className = "text-xs font-semibold text-slate-900 dark:text-slate-100 truncate";
+          titleSpan.title = `${node.index}. ${node.name}`;
+          titleSpan.textContent = `${String(node.index).padStart(2, "0")}. ${node.name}`;
+          topRow.appendChild(titleSpan);
+          card.appendChild(topRow);
+
+          if (node.command) {
+            const cmdLine = document.createElement("div");
+            cmdLine.className = "font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate";
+            cmdLine.title = node.command;
+            cmdLine.textContent = node.command;
+            card.appendChild(cmdLine);
+          }
+
+          const stateLine = document.createElement("div");
+          stateLine.className = `font-mono tabular-nums text-[11px] ${statusTone}`;
+          stateLine.textContent = statusLabel;
+          card.appendChild(stateLine);
+
+          track.appendChild(card);
+
+          if (idx < nodes.length - 1) {
+            const arrow = document.createElement("div");
+            arrow.className = "flex items-center justify-center text-slate-300 dark:text-slate-600 shrink-0";
+            arrow.setAttribute("aria-hidden", "true");
+            const arrowSvg = createSvgElement("svg", {
+              class: "w-4 h-4",
+              fill: "none",
+              stroke: "currentColor",
+              "stroke-width": "2",
+              viewBox: "0 0 24 24",
+            });
+            arrowSvg.appendChild(
+              createSvgElement("path", {
+                "stroke-linecap": "round",
+                "stroke-linejoin": "round",
+                d: "M13.5 4.5L21 12m0 0l-7.5 7.5M21 12H3",
+              })
+            );
+            arrow.appendChild(arrowSvg);
+            track.appendChild(arrow);
+          }
+        });
+
+        containerEl.appendChild(track);
+      };
+
+      let recentActivityTimer = null;
+
+      function renderRecentActivityList(data) {
+        const list = document.getElementById("recent-activity-list");
+        const countEl = document.getElementById("recent-activity-count");
+        const queuedHint = document.getElementById("recent-activity-queued-hint");
+        const queueBar = document.getElementById("recent-activity-queue-bar");
+        const events = Array.isArray(data && data.events) ? data.events : [];
+        const queue = (data && data.queue) || { active_count: 0, max_workers: 1, queued_count: 0 };
+
+        if (countEl) {
+          countEl.textContent = String(events.length);
+        }
+        if (queuedHint) {
+          if (queue.queued_count > 0) {
+            queuedHint.textContent = `· ${queue.queued_count} queued`;
+            queuedHint.classList.remove("hidden");
+          } else {
+            queuedHint.textContent = "";
+            queuedHint.classList.add("hidden");
+          }
+        }
+        if (queueBar) {
+          queueBar.textContent = "";
+          const left = document.createElement("span");
+          left.textContent = `Workers: ${queue.active_count || 0}/${queue.max_workers || 1} active`;
+          const right = document.createElement("span");
+          right.className =
+            (queue.queued_count || 0) > 0
+              ? "text-amber-700 dark:text-amber-400 font-medium"
+              : "text-slate-500 dark:text-slate-400";
+          right.textContent = `${queue.queued_count || 0} queued`;
+          queueBar.appendChild(left);
+          queueBar.appendChild(right);
+        }
+
+        if (!list) return;
+        list.textContent = "";
+        if (events.length === 0) {
+          const empty = document.createElement("div");
+          empty.className = "px-5 py-10 text-center text-xs text-slate-500 dark:text-slate-400";
+          empty.textContent = "No webhook events received yet.";
+          list.appendChild(empty);
+          return;
+        }
+
+        const frag = document.createDocumentFragment();
+        for (const item of events) {
+          const link = document.createElement("a");
+          link.href = `/executions/${encodeURIComponent(item.id)}`;
+          link.className = "block px-5 py-3.5 hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors";
+
+          const outer = document.createElement("div");
+          outer.className = "flex items-start gap-3";
+
+          const iconWrap = document.createElement("div");
+          iconWrap.className = "mt-0.5 shrink-0";
+          iconWrap.title = item.status || "queued";
+          iconWrap.appendChild(window.createStatusIconSvg(item.status || "queued", "w-4 h-4"));
+          outer.appendChild(iconWrap);
+
+          const body = document.createElement("div");
+          body.className = "min-w-0 flex-1";
+
+          const row1 = document.createElement("div");
+          row1.className = "flex items-center justify-between gap-2";
+          const repo = document.createElement("span");
+          repo.className = "text-sm font-medium text-slate-900 dark:text-slate-100 truncate";
+          repo.textContent = item.project_namespace || item.project_name || "unknown";
+          const runId = document.createElement("span");
+          runId.className = "font-mono tabular-nums text-[11px] text-slate-400 dark:text-slate-500 shrink-0";
+          runId.textContent = item.id || "";
+          row1.appendChild(repo);
+          row1.appendChild(runId);
+          body.appendChild(row1);
+
+          const row2 = document.createElement("div");
+          row2.className = "mt-0.5 text-xs text-slate-600 dark:text-slate-300 flex items-center gap-1.5 truncate";
+          const triggerName = document.createElement("span");
+          triggerName.className = "truncate";
+          triggerName.textContent = item.triggered_by_name || "Unknown user";
+          row2.appendChild(triggerName);
+          if (item.triggered_by_username) {
+            const triggerUser = document.createElement("span");
+            triggerUser.className = "font-mono text-slate-400 dark:text-slate-500 truncate";
+            triggerUser.textContent = `@${item.triggered_by_username}`;
+            row2.appendChild(triggerUser);
+          }
+          body.appendChild(row2);
+
+          const row3 = document.createElement("div");
+          row3.className = "mt-1 text-[11px] text-slate-500 dark:text-slate-400 flex items-center gap-1.5 truncate";
+          const evSpan = document.createElement("span");
+          evSpan.textContent = item.event_name || "Webhook";
+          const dot1 = document.createElement("span");
+          dot1.setAttribute("aria-hidden", "true");
+          dot1.textContent = "·";
+          const refSpan = document.createElement("span");
+          refSpan.className = "font-mono truncate";
+          refSpan.textContent = item.ref || "default";
+          row3.appendChild(evSpan);
+          row3.appendChild(dot1);
+          row3.appendChild(refSpan);
+          if (item.queue_position) {
+            const dot2 = document.createElement("span");
+            dot2.setAttribute("aria-hidden", "true");
+            dot2.textContent = "·";
+            const qSpan = document.createElement("span");
+            qSpan.className = "font-mono font-medium text-amber-700 dark:text-amber-400";
+            qSpan.textContent = `Queue #${item.queue_position}`;
+            row3.appendChild(dot2);
+            row3.appendChild(qSpan);
+          }
+          body.appendChild(row3);
+
+          outer.appendChild(body);
+          link.appendChild(outer);
+          frag.appendChild(link);
+        }
+        list.appendChild(frag);
+      }
+
+      async function refreshRecentActivity() {
+        try {
+          const res = await fetch("/api/recent-activity?limit=10", {
+            headers: { Accept: "application/json" },
+          });
+          if (!res.ok) return;
+          const data = await res.json();
+          renderRecentActivityList(data);
+        } catch (_e) {}
+      }
+
+      function toggleRecentActivityDrawer(open) {
+        const drawer = document.getElementById("recent-activity-drawer");
+        const backdrop = document.getElementById("recent-activity-backdrop");
+        const btn = document.getElementById("recent-activity-toggle-btn");
+        if (!drawer || !backdrop) return;
+
+        if (open) {
+          drawer.classList.remove("translate-x-full");
+          drawer.setAttribute("aria-hidden", "false");
+          backdrop.classList.remove("hidden");
+          if (btn) btn.setAttribute("aria-expanded", "true");
+          refreshRecentActivity();
+          if (recentActivityTimer === null) {
+            recentActivityTimer = setInterval(refreshRecentActivity, 1800);
+          }
+        } else {
+          drawer.classList.add("translate-x-full");
+          drawer.setAttribute("aria-hidden", "true");
+          backdrop.classList.add("hidden");
+          if (btn) btn.setAttribute("aria-expanded", "false");
+          if (recentActivityTimer !== null) {
+            clearInterval(recentActivityTimer);
+            recentActivityTimer = null;
+          }
+        }
+      }
+
+      document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+          const drawer = document.getElementById("recent-activity-drawer");
+          if (drawer && !drawer.classList.contains("translate-x-full")) {
+            toggleRecentActivityDrawer(false);
+          }
+        }
+      });
     </script>
     {% block scripts %}{% endblock %}
   </body>

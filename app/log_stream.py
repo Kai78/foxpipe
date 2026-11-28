@@ -21,6 +21,7 @@ class _ExecutionStreamState:
     done: bool = False
     next_seq: int = 1
     chunks: deque[dict[str, Any]] = field(default_factory=lambda: deque(maxlen=4000))
+    steps: list[dict[str, Any]] = field(default_factory=list)
 
 
 class ExecutionLogBroker:
@@ -50,6 +51,15 @@ class ExecutionLogBroker:
                 self.init_stream(execution_id, status=status)
                 return
             state.status = status
+
+    def set_steps(self, execution_id: str, steps: list[dict[str, Any]]) -> None:
+        """Store the full step plan (completed, running, pending, skipped) for live visualization."""
+        with self._lock:
+            state = self._streams.get(execution_id)
+            if state is None:
+                self.init_stream(execution_id)
+                state = self._streams[execution_id]
+            state.steps = [dict(step) for step in steps]
 
     def append(self, execution_id: str, stream: str, text: str) -> None:
         """Append one or more output lines with monotonic sequence numbers."""
@@ -96,12 +106,18 @@ class ExecutionLogBroker:
             if state is not None:
                 chunks = [c for c in state.chunks if c["seq"] > safe_after]
                 latest_seq = state.chunks[-1]["seq"] if state.chunks else max(safe_after, state.next_seq - 1)
+                steps = (
+                    [dict(s) for s in state.steps]
+                    if state.steps
+                    else ([dict(s) for s in fallback_record.steps] if fallback_record is not None else [])
+                )
                 return {
                     "execution_id": execution_id,
                     "status": state.status,
                     "done": state.done,
                     "next_seq": latest_seq,
                     "chunks": chunks,
+                    "steps": steps,
                 }
 
         if fallback_record is not None:
@@ -115,6 +131,7 @@ class ExecutionLogBroker:
                 "done": is_done,
                 "next_seq": latest_seq,
                 "chunks": chunks,
+                "steps": [dict(s) for s in fallback_record.steps],
             }
 
         return {
@@ -123,6 +140,7 @@ class ExecutionLogBroker:
             "done": True,
             "next_seq": safe_after,
             "chunks": [],
+            "steps": [],
         }
 
     def _hydrate_from_record(self, record: ExecutionRecord) -> list[dict[str, Any]]:

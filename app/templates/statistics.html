@@ -1,0 +1,326 @@
+{% extends "base.html" %}
+
+{% block header_action %}
+  <a
+    href="/"
+    class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+  >
+    View Executions
+  </a>
+{% endblock %}
+
+{% block content %}
+  <!-- Page Header & Timeframe Filter -->
+  <div class="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
+    <div>
+      <h1 class="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Visual Statistics</h1>
+      <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
+        Execution throughput, pass rates, duration distributions, and repository activity trends.
+      </p>
+    </div>
+
+    <div class="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg self-start sm:self-auto" role="group" aria-label="Statistics timeframe">
+      {% set timeframes = [('all', 'All Time'), ('7', 'Last 7 Days'), ('30', 'Last 30 Days')] %}
+      {% for key, label in timeframes %}
+        <a
+          href="/statistics?days={{ key }}"
+          class="px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 {% if stats.days == key %}bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100{% endif %}"
+        >
+          {{ label }}
+        </a>
+      {% endfor %}
+    </div>
+  </div>
+
+  {% if stats.total == 0 %}
+    <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl py-16 px-6 text-center">
+      <div class="max-w-md mx-auto">
+        <h2 class="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">No executions in this timeframe</h2>
+        <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">
+          Trigger a GitLab webhook or run a local test execution from the Executions dashboard to populate visual statistics.
+        </p>
+        <div class="mt-6 flex items-center justify-center gap-3">
+          <a
+            href="/"
+            class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
+          >
+            Go to Executions
+          </a>
+          {% if stats.days != 'all' %}
+            <a
+              href="/statistics?days=all"
+              class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap"
+            >
+              Show All Time
+            </a>
+          {% endif %}
+        </div>
+      </div>
+    </section>
+  {% else %}
+    <!-- 4-Column Summary KPI Strip -->
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6" aria-label="Statistics Overview">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Runs</div>
+        <div class="mt-2 font-mono tabular-nums text-2xl font-semibold text-slate-900 dark:text-slate-100">{{ stats.total }}</div>
+        <div class="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+          {{ stats.total_steps }} steps executed
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Pass Rate</div>
+        <div class="mt-2 font-mono tabular-nums text-2xl font-semibold {% if stats.success_rate >= 80 %}text-emerald-700 dark:text-emerald-400{% elif stats.success_rate >= 50 %}text-amber-700 dark:text-amber-400{% else %}text-rose-700 dark:text-rose-400{% endif %}">
+          {{ stats.success_rate }}%
+        </div>
+        <div class="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+          {{ stats.succeeded }} passed · {{ stats.failed }} failed
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Average Duration</div>
+        <div class="mt-2 font-mono tabular-nums text-2xl font-semibold text-slate-900 dark:text-slate-100">
+          {{ stats.avg_duration_ms | duration_fmt }}
+        </div>
+        <div class="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+          p95: {{ stats.p95_duration_ms | duration_fmt }} · clone: {{ stats.avg_clone_ms | duration_fmt }}
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Workspace Cleanup</div>
+        <div class="mt-2 font-mono tabular-nums text-2xl font-semibold text-slate-900 dark:text-slate-100">
+          {{ stats.cleanup_rate }}%
+        </div>
+        <div class="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">
+          {{ stats.cleanup_verified_count }}/{{ stats.total }} verified clean
+        </div>
+      </div>
+    </section>
+
+    <!-- Primary Charts Row: Daily Trend & Status Distribution -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+      <!-- Daily Execution Volume Chart (2 cols) -->
+      <section class="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between" aria-label="Daily Execution Volume">
+        <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+          <div>
+            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Daily Execution Volume</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+              Stacked outcomes per day (peak {{ stats.daily_max }} runs/day)
+            </p>
+          </div>
+          <div class="flex items-center gap-4 text-xs text-slate-600 dark:text-slate-300">
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block" aria-hidden="true"></span>
+              <span>Succeeded</span>
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-xs bg-rose-500 inline-block" aria-hidden="true"></span>
+              <span>Failed</span>
+            </span>
+            <span class="inline-flex items-center gap-1.5">
+              <span class="w-2.5 h-2.5 rounded-xs bg-blue-600 inline-block" aria-hidden="true"></span>
+              <span>Active</span>
+            </span>
+          </div>
+        </div>
+
+        <div class="flex-1 flex flex-col justify-end">
+          <div class="h-52 flex items-end gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 pt-4">
+            {% for day in stats.daily_series %}
+              <div
+                class="flex-1 min-w-0 h-full flex flex-col justify-end items-center group"
+                title="{{ day.date }}: {{ day.total }} total ({{ day.succeeded }} succeeded, {{ day.failed }} failed, {{ day.active }} active)"
+              >
+                <div class="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400 mb-1 opacity-80 group-hover:opacity-100">
+                  {% if day.total > 0 %}{{ day.total }}{% endif %}
+                </div>
+                <div class="w-full max-w-[34px] flex flex-col-reverse justify-start rounded-t-sm overflow-hidden bg-slate-100 dark:bg-slate-800/60" style="height: calc(100% - 20px);">
+                  {% if day.succeeded > 0 %}
+                    <div class="w-full bg-emerald-500 transition-all" style="height: {{ day.succeeded_pct }}%;"></div>
+                  {% endif %}
+                  {% if day.failed > 0 %}
+                    <div class="w-full bg-rose-500 transition-all" style="height: {{ day.failed_pct }}%;"></div>
+                  {% endif %}
+                  {% if day.active > 0 %}
+                    <div class="w-full bg-blue-600 transition-all" style="height: {{ day.active_pct }}%;"></div>
+                  {% endif %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+          <div class="flex items-center gap-2 pt-2">
+            {% for day in stats.daily_series %}
+              <div class="flex-1 min-w-0 text-center font-mono tabular-nums text-[10px] text-slate-500 dark:text-slate-400 truncate">
+                {{ day.short_label }}
+              </div>
+            {% endfor %}
+          </div>
+        </div>
+      </section>
+
+      <!-- Status Distribution Donut & Breakdown (1 col) -->
+      <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between" aria-label="Status Distribution">
+        <div class="mb-4">
+          <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Status Distribution</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Outcome share across recorded runs</p>
+        </div>
+
+        <div class="flex items-center justify-center my-2">
+          <div class="relative w-36 h-36 flex items-center justify-center">
+            <svg viewBox="0 0 120 120" class="w-36 h-36 -rotate-90" role="img" aria-label="Execution status donut chart">
+              <circle
+                cx="60"
+                cy="60"
+                r="44"
+                fill="none"
+                class="stroke-slate-100 dark:stroke-slate-800"
+                stroke-width="14"
+              ></circle>
+              {% for item in stats.status_breakdown %}
+                {% if item.count > 0 %}
+                  <circle
+                    cx="60"
+                    cy="60"
+                    r="44"
+                    fill="none"
+                    stroke="{{ item.color_hex }}"
+                    stroke-width="14"
+                    stroke-dasharray="{{ item.dash_array }}"
+                    stroke-dashoffset="{{ item.dash_offset }}"
+                  ></circle>
+                {% endif %}
+              {% endfor %}
+            </svg>
+            <div class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+              <span class="font-mono tabular-nums text-xl font-bold text-slate-900 dark:text-slate-100">{{ stats.success_rate }}%</span>
+              <span class="text-[11px] text-slate-500 dark:text-slate-400">Pass Rate</span>
+            </div>
+          </div>
+        </div>
+
+        <div class="mt-4 space-y-2.5">
+          {% for item in stats.status_breakdown %}
+            <div>
+              <div class="flex items-center justify-between text-xs mb-1">
+                <span class="font-medium {{ item.text_class }}">{{ item.label }}</span>
+                <span class="font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                  {{ item.count }} <span class="text-slate-400 dark:text-slate-500">({{ item.pct }}%)</span>
+                </span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full {{ item.bar_class }}" style="width: {{ item.pct }}%;"></div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+    </div>
+
+    <!-- Secondary Charts Row: Webhook Events & Duration Histogram -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+      <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5" aria-label="Webhook Event Breakdown">
+        <div class="mb-4">
+          <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Webhook Event Breakdown</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Trigger volume and pass rate by GitLab event type</p>
+        </div>
+        <div class="space-y-3.5">
+          {% for ev in stats.event_breakdown %}
+            <div>
+              <div class="flex items-center justify-between gap-2 text-xs mb-1.5">
+                <span class="font-medium text-slate-900 dark:text-slate-100 truncate">{{ ev.event_name }}</span>
+                <span class="font-mono tabular-nums text-slate-600 dark:text-slate-300 shrink-0">
+                  {{ ev.total }} runs · {{ ev.pass_rate }}% pass
+                </span>
+              </div>
+              <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full bg-blue-600 dark:bg-blue-500" style="width: {{ ev.pct_of_total }}%;"></div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5" aria-label="Duration Distribution">
+        <div class="mb-4">
+          <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Execution Duration Distribution</h2>
+          <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">End-to-end clone and script runtime buckets</p>
+        </div>
+        <div class="space-y-3.5">
+          {% for bucket in stats.duration_buckets %}
+            <div>
+              <div class="flex items-center justify-between gap-2 text-xs mb-1.5">
+                <span class="font-mono font-medium text-slate-800 dark:text-slate-200">{{ bucket.label }}</span>
+                <span class="font-mono tabular-nums text-slate-600 dark:text-slate-300">
+                  {{ bucket.count }} runs <span class="text-slate-400 dark:text-slate-500">({{ bucket.pct }}%)</span>
+                </span>
+              </div>
+              <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full bg-slate-700 dark:bg-slate-300" style="width: {{ bucket.bar_pct }}%;"></div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+    </div>
+
+    <!-- Repositories & Contributors Breakdown -->
+    <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+      <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden" aria-label="Repository Activity">
+        <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div>
+            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Top Repositories</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Execution volume, pass rate, and average runtime</p>
+          </div>
+          <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{{ stats.repo_breakdown | length }} shown</span>
+        </div>
+        <div class="divide-y divide-slate-200 dark:divide-slate-800">
+          {% for repo in stats.repo_breakdown %}
+            <div class="px-5 py-3.5">
+              <div class="flex items-center justify-between gap-3 text-xs mb-1.5">
+                <span class="font-medium text-slate-900 dark:text-slate-100 truncate">{{ repo.project }}</span>
+                <span class="font-mono tabular-nums text-slate-600 dark:text-slate-300 shrink-0">
+                  {{ repo.total }} runs · {{ repo.pass_rate }}% · {{ repo.avg_duration_ms | duration_fmt }}
+                </span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full bg-emerald-600 dark:bg-emerald-500" style="width: {{ repo.pct_of_max }}%;"></div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+
+      <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden" aria-label="Top Trigger Users">
+        <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div>
+            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Most Active Trigger Users</h2>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Pipelines initiated per author</p>
+          </div>
+          <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{{ stats.user_breakdown | length }} shown</span>
+        </div>
+        <div class="divide-y divide-slate-200 dark:divide-slate-800">
+          {% for u in stats.user_breakdown %}
+            <div class="px-5 py-3.5">
+              <div class="flex items-center justify-between gap-3 text-xs mb-1.5">
+                <div class="min-w-0 truncate">
+                  <span class="font-medium text-slate-900 dark:text-slate-100">{{ u.name }}</span>
+                  {% if u.username %}
+                    <span class="font-mono text-slate-500 dark:text-slate-400 ml-1">@{{ u.username }}</span>
+                  {% endif %}
+                </div>
+                <span class="font-mono tabular-nums text-slate-600 dark:text-slate-300 shrink-0">
+                  {{ u.total }} runs · {{ u.pass_rate }}% pass
+                </span>
+              </div>
+              <div class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+                <div class="h-full bg-amber-500" style="width: {{ u.pct_of_max }}%;"></div>
+              </div>
+            </div>
+          {% endfor %}
+        </div>
+      </section>
+    </div>
+  {% endif %}
+{% endblock %}

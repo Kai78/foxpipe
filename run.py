@@ -3,6 +3,20 @@
 from __future__ import annotations
 
 import os
+import sys
+from pathlib import Path
+
+_ROOT_DIR = Path(__file__).resolve().parent
+_PY_DEPS_DIR = _ROOT_DIR / ".py_deps"
+if _PY_DEPS_DIR.is_dir():
+    _deps_str = str(_PY_DEPS_DIR)
+    if _deps_str not in sys.path:
+        sys.path.insert(0, _deps_str)
+    _existing_pp = os.environ.get("PYTHONPATH", "")
+    _pp_parts = [p for p in _existing_pp.split(os.pathsep) if p]
+    if _deps_str not in _pp_parts:
+        os.environ["PYTHONPATH"] = os.pathsep.join([_deps_str, *_pp_parts])
+
 import uvicorn
 
 from app.config import load_config

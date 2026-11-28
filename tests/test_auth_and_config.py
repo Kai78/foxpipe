@@ -824,4 +824,232 @@ def test_realtime_log_stream_and_replay(tmp_path: Path) -> None:
         assert "Live Execution Log Stream" in detail.text
 
 
+def test_recent_activity_drawer_and_last_10_webhooks(tmp_path: Path) -> None:
+    """Recent Activity API & drawer list at most the last 10 webhook events with status, repo, and trigger user."""
+    from datetime import datetime, timedelta, timezone
+
+    from app.models import ExecutionRecord, ExecutionStatus
+
+    cfg_file = _write_test_config(tmp_path, auth_enabled=True)
+    app = create_app(cfg_file)
+    repo = app.state.repository
+
+    base_dt = datetime(2026, 5, 1, 10, 0, 0, tzinfo=timezone.utc)
+    statuses = [ExecutionStatus.SUCCEEDED, ExecutionStatus.FAILED, ExecutionStatus.RUNNING, ExecutionStatus.QUEUED]
+    for i in range(12):
+        ts = (base_dt + timedelta(minutes=i)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        repo.create_execution(
+            ExecutionRecord(
+                id=f"exec-act-{i:02d}",
+                status=statuses[i % len(statuses)],
+                event_name="Push Hook",
+                object_kind="push",
+                project_name=f"svc-{i:02d}",
+                project_namespace=f"platform/svc-{i:02d}",
+                git_ssh_url=f"git@gitlab.example.com:platform/svc-{i:02d}.git",
+                branch_name="main",
+                tag_name="",
+                commit_sha=f"abc{i:05d}",
+                commit_title=f"Commit {i:02d}",
+                commit_message=f"Commit {i:02d}",
+                triggered_by_name=f"Developer {i:02d}",
+                triggered_by_username=f"dev{i:02d}",
+                triggered_by_email=f"dev{i:02d}@example.com",
+                mr_iid=None,
+                mr_title="",
+                mr_source_branch="",
+                mr_target_branch="",
+                changed_files=[],
+                commits=[],
+                variables={},
+                steps=[],
+                pipeline_config_source=".pipeline.yml",
+                temp_workspace_path="",
+                cleanup_verified=True,
+                clone_duration_ms=10,
+                total_duration_ms=50,
+                error_message="",
+                raw_payload={},
+                created_at=ts,
+            )
+        )
+
+    with TestClient(app) as client:
+        # Unauthenticated calls rejected
+        assert client.get("/api/recent-activity").status_code == 401
+        assert client.get("/api/queue").status_code == 401
+
+        login_page = client.get("/login")
+        csrf = _extract_csrf(login_page.text)
+        client.post(
+            "/login/setup",
+            data={
+                "username": "opsadmin",
+                "passcode": "super-secret-pass",
+                "confirm_passcode": "super-secret-pass",
+                "next_url": "/",
+                "csrf_token": csrf,
+            },
+            follow_redirects=False,
+        )
+
+        # API returns the 10 most recent webhook events (indices 11 down to 2)
+        act_resp = client.get("/api/recent-activity?limit=10")
+        assert act_resp.status_code == 200
+        act_data = act_resp.json()
+        events = act_data["events"]
+        assert len(events) == 10
+        assert events[0]["id"] == "exec-act-11"
+        assert events[-1]["id"] == "exec-act-02"
+        assert events[0]["project_namespace"] == "platform/svc-11"
+        assert events[0]["triggered_by_name"] == "Developer 11"
+        assert events[0]["triggered_by_username"] == "dev11"
+        assert events[0]["status"] in {"succeeded", "failed", "running", "queued"}
+
+        # Dashboard SSR drawer renders those 10 events and omits the 2 oldest ones (00, 01)
+        dash = client.get("/")
+        assert dash.status_code == 200
+        assert 'id="recent-activity-drawer"' in dash.text
+        drawer_start = dash.text.index('id="recent-activity-drawer"')
+        drawer_end = dash.text.index("</aside>", drawer_start)
+        drawer_html = dash.text[drawer_start:drawer_end]
+        assert "Last 10 webhook events received" in drawer_html
+        assert "platform/svc-11" in drawer_html
+        assert "Developer 11" in drawer_html
+        assert "platform/svc-02" in drawer_html
+        assert "platform/svc-00" not in drawer_html
+        assert "platform/svc-01" not in drawer_html
+
+
+def test_statistics_page_clickable_breadcrumbs_and_execution_nav(tmp_path: Path) -> None:
+    """Verify Statistics sidebar entry & page, clickable breadcrumbs on all pages, and execution detail section nav."""
+    from datetime import datetime, timedelta, timezone
+
+    from app.models import ExecutionRecord, ExecutionStatus
+
+    cfg_file = _write_test_config(tmp_path, auth_enabled=True)
+    app = create_app(cfg_file)
+    repo = app.state.repository
+
+    now_utc = datetime.now(timezone.utc)
+    for idx, st in enumerate([ExecutionStatus.SUCCEEDED, ExecutionStatus.SUCCEEDED, ExecutionStatus.FAILED]):
+        ts = (now_utc - timedelta(days=idx)).strftime("%Y-%m-%dT%H:%M:%SZ")
+        repo.create_execution(
+            ExecutionRecord(
+                id=f"exec-stat-{idx:02d}",
+                status=st,
+                event_name="Merge Request Hook" if idx == 1 else "Push Hook",
+                object_kind="merge_request" if idx == 1 else "push",
+                project_name=f"repo-{idx}",
+                project_namespace=f"org/repo-{idx}",
+                git_ssh_url=f"git@gitlab.example.com:org/repo-{idx}.git",
+                branch_name="main",
+                tag_name="",
+                commit_sha=f"deadbeef0{idx}",
+                commit_title=f"Change {idx}",
+                commit_message=f"Change {idx}",
+                triggered_by_name="Jane Doe" if idx < 2 else "Bob Ops",
+                triggered_by_username="jdoe" if idx < 2 else "bops",
+                triggered_by_email="dev@example.com",
+                mr_iid=12 if idx == 1 else None,
+                mr_title="MR" if idx == 1 else "",
+                mr_source_branch="feat" if idx == 1 else "",
+                mr_target_branch="main" if idx == 1 else "",
+                changed_files=[{"path": "app.py", "change_type": "modified", "commit_id": "123", "previous_path": ""}],
+                commits=[{"id": "123", "short_sha": "123", "title": "Init", "author_name": "Jane Doe", "author_email": ""}],
+                variables={"GITLAB_BRANCH": "main"},
+                steps=[
+                    {
+                        "step_index": 1,
+                        "name": "Build",
+                        "command": "echo ok",
+                        "exit_code": 0 if st == ExecutionStatus.SUCCEEDED else 1,
+                        "stdout": "ok",
+                        "stderr": "",
+                        "duration_ms": 1200 + idx * 500,
+                        "status": "succeeded" if st == ExecutionStatus.SUCCEEDED else "failed",
+                    }
+                ],
+                pipeline_config_source=".pipeline.yml",
+                temp_workspace_path="",
+                cleanup_verified=True,
+                clone_duration_ms=150,
+                total_duration_ms=1400 + idx * 500,
+                error_message="",
+                raw_payload={},
+                created_at=ts,
+            )
+        )
+
+    with TestClient(app) as client:
+        # Unauthenticated /statistics redirects to /login
+        unauth_stats = client.get("/statistics", follow_redirects=False)
+        assert unauth_stats.status_code == 303
+        assert unauth_stats.headers["location"].startswith("/login")
+
+        login_page = client.get("/login")
+        csrf = _extract_csrf(login_page.text)
+        client.post(
+            "/login/setup",
+            data={
+                "username": "opsadmin",
+                "passcode": "super-secret-pass",
+                "confirm_passcode": "super-secret-pass",
+                "next_url": "/statistics",
+                "csrf_token": csrf,
+            },
+            follow_redirects=False,
+        )
+
+        # Sidebar has dedicated Statistics entry and Statistics page renders charts + breakdowns
+        stats_resp = client.get("/statistics")
+        assert stats_resp.status_code == 200
+        assert 'href="/statistics"' in stats_resp.text
+        assert "Visual Statistics" in stats_resp.text
+        assert "Daily Execution Volume" in stats_resp.text
+        assert "Status Distribution" in stats_resp.text
+        assert "66.7%" in stats_resp.text
+        assert "org/repo-0" in stats_resp.text
+        assert "Jane Doe" in stats_resp.text
+
+        # Timeframe filter works cleanly
+        stats_7d = client.get("/statistics?days=7")
+        assert stats_7d.status_code == 200
+        assert "Last 7 Days" in stats_7d.text
+
+        # Clickable breadcrumbs on /statistics, /config, /logs, and /executions/{id}
+        for path, expected_hrefs in [
+            ("/statistics", ['href="/"', 'href="/statistics"']),
+            ("/config?section=security", ['href="/"', 'href="/config"', 'href="/config?section=security"']),
+            ("/logs", ['href="/"', 'href="/logs"']),
+            ("/executions/exec-stat-01", ['href="/"', 'href="/executions/exec-stat-01"']),
+        ]:
+            page = client.get(path)
+            assert page.status_code == 200
+            bc_start = page.text.index('aria-label="Breadcrumb"')
+            bc_end = page.text.index("</nav>", bc_start)
+            bc_html = page.text[bc_start:bc_end]
+            for expected_href in expected_hrefs:
+                assert expected_href in bc_html, f"Expected clickable breadcrumb {expected_href} on {path}"
+
+        # Execution detail page has section jump navigation, Single Section mode toggle, collapse controls, and Newer/Older links
+        detail = client.get("/executions/exec-stat-01")
+        assert detail.status_code == 200
+        assert 'id="execution-section-nav"' in detail.text
+        for sec_href in [
+            'href="#section-overview"',
+            'href="#section-steps"',
+            'href="#section-stream"',
+            'href="#section-step-logs"',
+            'href="#section-changes"',
+            'href="#section-variables"',
+        ]:
+            assert sec_href in detail.text
+        assert 'id="exec-view-mode-focus"' in detail.text
+        assert 'href="/executions/exec-stat-00"' in detail.text  # Newer
+        assert 'href="/executions/exec-stat-02"' in detail.text  # Older
+
+
+
+
 

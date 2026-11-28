@@ -1,43 +1,88 @@
 import { spawn, spawnSync, type ChildProcess } from 'node:child_process';
+import fs from 'node:fs';
 import http from 'node:http';
+import path from 'node:path';
 import express from 'express';
 
 const EXTERNAL_PORT = Number(process.env.DEFAULT_APP_PORT || 3000);
 const PYTHON_HOST = '127.0.0.1';
 const PYTHON_PORT = 8090;
+const PY_DEPS_DIR = path.resolve(process.cwd(), '.py_deps');
 
 let pythonProcess: ChildProcess | null = null;
+let pythonExitedError: string | null = null;
+
+function buildPythonEnv(): NodeJS.ProcessEnv {
+  const env: NodeJS.ProcessEnv = { ...process.env };
+  if (fs.existsSync(PY_DEPS_DIR)) {
+    const existing = env.PYTHONPATH ? env.PYTHONPATH.split(path.delimiter).filter(Boolean) : [];
+    if (!existing.includes(PY_DEPS_DIR)) {
+      env.PYTHONPATH = [PY_DEPS_DIR, ...existing].join(path.delimiter);
+    }
+  }
+  return env;
+}
 
 function stopStalePythonProcesses(): void {
   try {
-    spawnSync('pkill', ['-TERM', '-f', 'python3.11 run.py'], { stdio: 'ignore' });
+    spawnSync('pkill', ['-TERM', '-f', '[r]un\\.py'], { stdio: 'ignore' });
   } catch {
     // ignore if pkill is unavailable or no matching process exists
   }
 }
 
+function ensurePipAvailable(bin: string): boolean {
+  const pipCheck = spawnSync(bin, ['-m', 'pip', '--version'], { stdio: 'ignore' });
+  if (pipCheck.status === 0) return true;
+
+  console.log('pip missing for Python; bootstrapping via get-pip.py...');
+  const bootstrap = spawnSync(
+    bin,
+    [
+      '-c',
+      "import urllib.request, subprocess, sys, os; p='/tmp/get-pip.py'; urllib.request.urlretrieve('https://bootstrap.pypa.io/get-pip.py', p); rc=subprocess.call([sys.executable, p, '--break-system-packages', '-q']); os.remove(p) if os.path.exists(p) else None; sys.exit(rc)",
+    ],
+    { stdio: 'inherit' },
+  );
+  return bootstrap.status === 0;
+}
+
 function resolvePythonBin(): string {
   const candidates = ['.venv/bin/python', 'python3.11', 'python3'];
+  const pyEnv = buildPythonEnv();
   for (const bin of candidates) {
     const check = spawnSync(bin, ['-c', 'import fastapi, uvicorn, yaml, ldap3, itsdangerous'], {
+      env: pyEnv,
       stdio: 'ignore',
     });
     if (check.status === 0) {
       return bin;
     }
   }
-  console.log('Python dependencies missing; installing from requirements.txt...');
-  spawnSync('python3.11', ['-m', 'pip', 'install', '--break-system-packages', '-q', '-r', 'requirements.txt'], {
-    stdio: 'inherit',
-  });
-  return 'python3.11';
+
+  console.log('Python dependencies missing; installing into .py_deps from requirements.txt...');
+  const installerBin = 'python3.11';
+  if (!ensurePipAvailable(installerBin)) {
+    throw new Error('Failed to bootstrap pip for python3.11.');
+  }
+  fs.mkdirSync(PY_DEPS_DIR, { recursive: true });
+  const install = spawnSync(
+    installerBin,
+    ['-m', 'pip', 'install', '--break-system-packages', '-q', '--target', PY_DEPS_DIR, '-r', 'requirements.txt'],
+    { stdio: 'inherit' },
+  );
+  if (install.status !== 0) {
+    throw new Error(`pip install failed with exit code ${install.status}`);
+  }
+  return installerBin;
 }
 
 function startPythonServer(): ChildProcess {
   stopStalePythonProcesses();
+  pythonExitedError = null;
   const pythonBin = resolvePythonBin();
   const childEnv: NodeJS.ProcessEnv = {
-    ...process.env,
+    ...buildPythonEnv(),
     PYTHON_HOST,
     PYTHON_PORT: String(PYTHON_PORT),
   };
@@ -53,9 +98,11 @@ function startPythonServer(): ChildProcess {
 
   child.on('exit', (code, signal) => {
     if (code !== null && code !== 0) {
-      console.error(`Python 3.11 server exited with code ${code}`);
+      pythonExitedError = `Python 3.11 server exited with code ${code}`;
+      console.error(pythonExitedError);
     } else if (signal) {
-      console.log(`Python 3.11 server terminated by signal ${signal}`);
+      pythonExitedError = `Python 3.11 server terminated by signal ${signal}`;
+      console.log(pythonExitedError);
     }
   });
 
@@ -65,6 +112,9 @@ function startPythonServer(): ChildProcess {
 async function waitForPythonHealth(timeoutMs = 25000): Promise<void> {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
+    if (pythonExitedError) {
+      throw new Error(pythonExitedError);
+    }
     try {
       const ok = await new Promise<boolean>((resolve) => {
         const req = http.get(
