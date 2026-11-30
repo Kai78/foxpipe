@@ -48,7 +48,7 @@
   <!-- Page Header & Search -->
   <div class="mb-6 flex flex-col md:flex-row md:items-end justify-between gap-4">
     <div>
-      <h1 class="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+      <h1 class="font-display text-2xl font-bold tracking-tight text-balance text-slate-900 dark:text-slate-100">
         Repositories
       </h1>
       <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
@@ -68,10 +68,18 @@
       />
       <button
         type="submit"
-        class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap"
+        class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
       >
         Filter
       </button>
+      {% if search_query %}
+        <a
+          href="/repositories"
+          class="px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        >
+          Reset
+        </a>
+      {% endif %}
     </form>
   </div>
 
@@ -163,7 +171,7 @@
               <p class="mt-2.5 text-xs text-slate-600 dark:text-slate-400 line-clamp-2">{{ repo.description }}</p>
             {% endif %}
 
-            <div class="mt-3.5 p-3 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5 text-xs font-mono">
+            <div class="mt-3.5 p-3 rounded-lg bg-slate-50/90 dark:bg-slate-950/60 space-y-1.5 text-xs font-mono">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-slate-500 dark:text-slate-400 shrink-0">Git URL</span>
                 <span class="text-slate-800 dark:text-slate-200 truncate" title="{{ repo.git_url }}">{{ repo.git_url }}</span>
@@ -172,11 +180,20 @@
                 <span class="text-slate-500 dark:text-slate-400 shrink-0">Listener Mode</span>
                 <span class="text-slate-800 dark:text-slate-200 truncate">{{ card.listener_label }}</span>
               </div>
+              {% set card_hook_path = ('/hooks/local/' ~ repo.slug) if card.listener_mode == 'local_hooks' else ('/webhook/gitlab/' ~ repo.slug) %}
               <div class="flex items-center justify-between gap-2">
                 <span class="text-slate-500 dark:text-slate-400 shrink-0">{{ 'Local Hook' if card.listener_mode == 'local_hooks' else 'Webhook' }}</span>
-                <span class="text-slate-800 dark:text-slate-200 truncate">
-                  {% if card.listener_mode == 'local_hooks' %}/hooks/local/{{ repo.slug }}{% else %}/webhook/gitlab/{{ repo.slug }}{% endif %}
-                </span>
+                <div class="flex items-center gap-1.5 min-w-0">
+                  <span class="text-slate-800 dark:text-slate-200 truncate" title="{{ card_hook_path }}">{{ card_hook_path }}</span>
+                  <button
+                    type="button"
+                    onclick="window.foxpipeCopyText && window.foxpipeCopyText({{ card_hook_path | tojson }}, this)"
+                    class="font-sans px-1.5 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                    aria-label="Copy endpoint path for {{ repo.name }}"
+                  >
+                    Copy
+                  </button>
+                </div>
               </div>
               <div class="flex items-center justify-between gap-2">
                 <span class="text-slate-500 dark:text-slate-400 shrink-0">Default Branch</span>
@@ -333,6 +350,7 @@
   {% if is_global_admin %}
     <div
       id="create-repo-modal"
+      onclick="if (event.target === this) closeCreateRepoModal()"
       class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 dark:bg-black/70 p-4"
       role="dialog"
       aria-modal="true"

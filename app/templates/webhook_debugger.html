@@ -25,7 +25,7 @@
   <!-- Page Header -->
   <div class="mb-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
     <div>
-      <h1 class="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">
+      <h1 class="font-display text-2xl font-bold tracking-tight text-balance text-slate-900 dark:text-slate-100">
         Webhook Debugger
       </h1>
       <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
@@ -99,10 +99,18 @@
       </select>
       <button
         type="submit"
-        class="px-4 py-2 text-sm font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+        class="px-4 py-2 text-sm font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
       >
         Filter
       </button>
+      {% if search_query or event_filter != 'all' or selected_repo_id %}
+        <a
+          href="/webhooks/debugger"
+          class="px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        >
+          Clear
+        </a>
+      {% endif %}
     </div>
   </form>
 
@@ -206,7 +214,7 @@
             {% endif %}
 
             <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              <div class="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
+              <div class="p-3.5 rounded-lg bg-slate-50/90 dark:bg-slate-950/60 space-y-1.5">
                 <div class="font-semibold text-slate-700 dark:text-slate-300">Event Matching</div>
                 <div class="font-mono {% if diagnostics.event_status == 'allowed' %}text-emerald-700 dark:text-emerald-400{% else %}text-amber-700 dark:text-amber-400{% endif %}">
                   {{ diagnostics.event_detail }}
@@ -216,7 +224,7 @@
                 </div>
               </div>
 
-              <div class="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
+              <div class="p-3.5 rounded-lg bg-slate-50/90 dark:bg-slate-950/60 space-y-1.5">
                 <div class="font-semibold text-slate-700 dark:text-slate-300">Repository &amp; Host Check</div>
                 <div class="font-mono {% if diagnostics.host_status == 'allowed' %}text-emerald-700 dark:text-emerald-400{% else %}text-amber-700 dark:text-amber-400{% endif %}">
                   {{ diagnostics.host_detail }}
@@ -226,7 +234,7 @@
                 </div>
               </div>
 
-              <div class="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
+              <div class="p-3.5 rounded-lg bg-slate-50/90 dark:bg-slate-950/60 space-y-1.5">
                 <div class="font-semibold text-slate-700 dark:text-slate-300">Pipeline Discovery &amp; Context</div>
                 <div class="font-mono text-slate-800 dark:text-slate-200">
                   Config: {{ selected_record.pipeline_config_source or 'pending / fallback' }}
@@ -236,8 +244,19 @@
                 </div>
               </div>
 
-              <div class="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-1.5">
-                <div class="font-semibold text-slate-700 dark:text-slate-300">Captured Webhook Headers</div>
+              <div class="p-3.5 rounded-lg bg-slate-50/90 dark:bg-slate-950/60 space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <div class="font-semibold text-slate-700 dark:text-slate-300">Captured Webhook Headers</div>
+                  {% if captured_headers %}
+                    <button
+                      type="button"
+                      onclick="copyCapturedHeaders(this)"
+                      class="px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                    >
+                      Copy
+                    </button>
+                  {% endif %}
+                </div>
                 {% if captured_headers %}
                   <div class="space-y-0.5 font-mono text-slate-600 dark:text-slate-400">
                     {% for hk, hv in captured_headers.items() %}
@@ -420,21 +439,23 @@
       }
     }
 
-    async function copyRawPayloadJson() {
+    const capturedHeadersMap = {{ captured_headers | default({}) | tojson }};
+
+    function copyCapturedHeaders(btn) {
+      const lines = Object.entries(capturedHeadersMap || {}).map(([k, v]) => `${k}: ${v}`);
+      if (window.foxpipeCopyText && lines.length > 0) {
+        return window.foxpipeCopyText(lines.join("\n"), btn);
+      }
+      return Promise.resolve();
+    }
+
+    function copyRawPayloadJson() {
       const btn = document.getElementById("copy-json-btn");
       const text = currentJsonMode === "compact" ? rawCompactJson : rawPrettyJson;
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(text);
-        }
-        if (btn) {
-          const orig = btn.textContent;
-          btn.textContent = "Copied";
-          setTimeout(() => {
-            btn.textContent = orig;
-          }, 1500);
-        }
-      } catch (_err) {}
+      if (window.foxpipeCopyText) {
+        return window.foxpipeCopyText(text, btn);
+      }
+      return Promise.resolve();
     }
 
     document.addEventListener("DOMContentLoaded", renderHighlightedJson);

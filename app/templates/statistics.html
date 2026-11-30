@@ -13,7 +13,7 @@
   <!-- Page Header & Timeframe Filter -->
   <div class="mb-6 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4">
     <div>
-      <h1 class="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Visual Statistics</h1>
+      <h1 class="font-display text-2xl font-bold tracking-tight text-balance text-slate-900 dark:text-slate-100">Visual Statistics</h1>
       <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
         Execution throughput, pass rates, duration distributions, and repository activity trends.
       </p>
@@ -28,7 +28,7 @@
             id="stats-repo-filter"
             name="repo_id"
             onchange="this.form.submit()"
-            class="px-3 py-1.5 text-xs font-medium bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200"
+            class="px-3 py-1.5 text-xs font-medium bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
             <option value="">All Repositories</option>
             {% for mr in managed_repos %}
@@ -236,7 +236,7 @@
                   {{ item.count }} <span class="text-slate-400 dark:text-slate-500">({{ item.pct }}%)</span>
                 </span>
               </div>
-              <div class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-sm overflow-hidden">
                 <div class="h-full {{ item.bar_class }}" style="width: {{ item.pct }}%;"></div>
               </div>
             </div>
@@ -261,7 +261,7 @@
                   {{ ev.total }} runs · {{ ev.pass_rate }}% pass
                 </span>
               </div>
-              <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-sm overflow-hidden">
                 <div class="h-full bg-blue-600 dark:bg-blue-500" style="width: {{ ev.pct_of_total }}%;"></div>
               </div>
             </div>
@@ -283,7 +283,7 @@
                   {{ bucket.count }} runs <span class="text-slate-400 dark:text-slate-500">({{ bucket.pct }}%)</span>
                 </span>
               </div>
-              <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-sm overflow-hidden">
                 <div class="h-full bg-slate-700 dark:bg-slate-300" style="width: {{ bucket.bar_pct }}%;"></div>
               </div>
             </div>
@@ -311,7 +311,7 @@
                   {{ repo.total }} runs · {{ repo.pass_rate }}% · {{ repo.avg_duration_ms | duration_fmt }}
                 </span>
               </div>
-              <div class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-sm overflow-hidden">
                 <div class="h-full bg-emerald-600 dark:bg-emerald-500" style="width: {{ repo.pct_of_max }}%;"></div>
               </div>
             </div>
@@ -341,7 +341,7 @@
                   {{ u.total }} runs · {{ u.pass_rate }}% pass
                 </span>
               </div>
-              <div class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-full overflow-hidden">
+              <div class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-sm overflow-hidden">
                 <div class="h-full bg-amber-500" style="width: {{ u.pct_of_max }}%;"></div>
               </div>
             </div>

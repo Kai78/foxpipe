@@ -49,7 +49,7 @@
     <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
       <div class="min-w-0">
         <div class="flex flex-wrap items-center gap-2.5">
-          <h1 class="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
+          <h1 class="font-display text-2xl font-bold tracking-tight text-balance text-slate-900 dark:text-slate-100 truncate">
             {{ repo.name }}
           </h1>
           <span class="inline-flex items-center gap-1.5 text-xs font-medium {% if repo.is_active %}text-emerald-700 dark:text-emerald-400{% else %}text-slate-400 dark:text-slate-500{% endif %}">
@@ -467,7 +467,7 @@
 
         <form method="post" action="/repositories/{{ repo.id }}/webhooks" class="mt-4 space-y-4">
           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+          <div class="p-4 rounded-xl bg-slate-50/90 dark:bg-slate-950/60 grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
             <div>
               <label for="repo_listener_mode" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
                 Listener Mode (Webhooks vs Local Hooks)
@@ -475,7 +475,7 @@
               <select
                 id="repo_listener_mode"
                 name="listener_mode"
-                class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+                class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
                 <option value="inherit" {% if override_listener_mode == 'inherit' %}selected{% endif %}>Inherit Global ({{ global_listener_label }})</option>
                 <option value="both" {% if override_listener_mode == 'both' %}selected{% endif %}>Webhooks + Local Hooks (Both)</option>
@@ -485,13 +485,13 @@
               </select>
             </div>
             <div class="grid grid-cols-2 gap-2.5 text-xs">
-              <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+              <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900">
                 <div class="text-slate-500 dark:text-slate-400">HTTP Webhooks</div>
                 <div class="mt-0.5 font-mono font-semibold {% if effective_config.webhook.listen_webhooks %}text-emerald-700 dark:text-emerald-400{% else %}text-slate-400 dark:text-slate-500{% endif %}">
                   {{ 'Listening' if effective_config.webhook.listen_webhooks else 'Disabled' }}
                 </div>
               </div>
-              <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+              <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900">
                 <div class="text-slate-500 dark:text-slate-400">Local Git Hooks</div>
                 <div class="mt-0.5 font-mono font-semibold {% if effective_config.webhook.listen_local_hooks %}text-emerald-700 dark:text-emerald-400{% else %}text-slate-400 dark:text-slate-500{% endif %}">
                   {{ 'Listening' if effective_config.webhook.listen_local_hooks else 'Disabled' }}
@@ -586,7 +586,7 @@
         {% if is_local_repo %}
           <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
             {% for hk in installed_local_hooks %}
-              <div class="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-2.5">
+              <div class="p-3.5 rounded-lg bg-slate-50/90 dark:bg-slate-950/60 flex flex-col justify-between gap-2.5">
                 <div>
                   <div class="flex items-center justify-between gap-2">
                     <span class="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">{{ hk.hook_type }}</span>
@@ -608,7 +608,7 @@
                     <input type="hidden" name="hook_type" value="{{ hk.hook_type }}" />
                     <button
                       type="submit"
-                      class="w-full px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md transition-colors"
+                      class="w-full px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                     >
                       {% if hk.managed_by_foxpipe %}Reinstall{% else %}Install{% endif %} {{ hk.hook_type }}
                     </button>
@@ -620,32 +620,32 @@
         {% endif %}
 
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
-          <div class="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-            <div class="px-3.5 py-2 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div class="rounded-lg bg-slate-50/90 dark:bg-slate-950/60 overflow-hidden">
+            <div class="px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
               <span class="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">.git/hooks/post-receive</span>
               <button
                 type="button"
                 onclick="copyTextValue(postReceiveScriptText, this)"
-                class="px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+                class="px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
                 Copy Script
               </button>
             </div>
-            <pre class="p-3 text-[11px] font-mono leading-relaxed text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 overflow-x-auto max-h-56">{{ post_receive_script }}</pre>
+            <pre class="p-3 text-[11px] font-mono leading-relaxed text-slate-800 dark:text-slate-200 overflow-x-auto max-h-56">{{ post_receive_script }}</pre>
           </div>
 
-          <div class="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
-            <div class="px-3.5 py-2 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+          <div class="rounded-lg bg-slate-50/90 dark:bg-slate-950/60 overflow-hidden">
+            <div class="px-3.5 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
               <span class="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">.git/hooks/post-commit</span>
               <button
                 type="button"
                 onclick="copyTextValue(postCommitScriptText, this)"
-                class="px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+                class="px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
                 Copy Script
               </button>
             </div>
-            <pre class="p-3 text-[11px] font-mono leading-relaxed text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 overflow-x-auto max-h-56">{{ post_commit_script }}</pre>
+            <pre class="p-3 text-[11px] font-mono leading-relaxed text-slate-800 dark:text-slate-200 overflow-x-auto max-h-56">{{ post_commit_script }}</pre>
           </div>
         </div>
       </section>
@@ -1241,19 +1241,11 @@
     const postReceiveScriptText = {{ post_receive_script | tojson }};
     const postCommitScriptText = {{ post_commit_script | tojson }};
 
-    async function copyTextValue(text, btn) {
-      try {
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          await navigator.clipboard.writeText(text || "");
-        }
-        if (btn) {
-          const orig = btn.textContent;
-          btn.textContent = "Copied";
-          setTimeout(() => {
-            btn.textContent = orig;
-          }, 1500);
-        }
-      } catch (_err) {}
+    function copyTextValue(text, btn) {
+      if (window.foxpipeCopyText) {
+        return window.foxpipeCopyText(text, btn);
+      }
+      return Promise.resolve();
     }
 
     function armDeleteRepository() {

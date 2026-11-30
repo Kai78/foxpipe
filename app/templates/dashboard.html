@@ -20,12 +20,23 @@
 {% endblock %}
 
 {% block content %}
+  {% set has_active_filters = (status_filter != 'all') or (event_filter != 'all') or (search_query != '') or (selected_repo_id != '') %}
   <!-- Page Header -->
-  <div class="mb-6">
-    <h1 class="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Pipeline Executions</h1>
-    <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
-      Webhook-triggered repository clones, extracted GitLab metadata, and background script execution audits.
-    </p>
+  <div class="mb-6 flex flex-col sm:flex-row sm:items-end justify-between gap-3">
+    <div>
+      <h1 class="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 text-balance">Pipeline Executions</h1>
+      <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
+        Webhook-triggered repository clones, extracted GitLab metadata, and background script execution audits.
+      </p>
+    </div>
+    {% if has_active_filters %}
+      <a
+        href="/"
+        class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap self-start sm:self-auto"
+      >
+        Reset Filters
+      </a>
+    {% endif %}
   </div>
 
   {% if notice %}
@@ -49,18 +60,27 @@
 
   <!-- 4-Column Summary KPI Row -->
   <section class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6" aria-label="Execution Metrics">
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+    <a
+      href="/?status_filter=all{% if selected_repo_id %}&repo_id={{ selected_repo_id | urlencode }}{% endif %}"
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-xl p-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+    >
       <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Executions</div>
       <div class="mt-2 font-mono tabular-nums text-2xl font-semibold text-slate-900 dark:text-slate-100">{{ stats.total }}</div>
-    </div>
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+    </a>
+    <a
+      href="/?status_filter=succeeded{% if selected_repo_id %}&repo_id={{ selected_repo_id | urlencode }}{% endif %}"
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-800 rounded-xl p-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+    >
       <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Succeeded</div>
       <div class="mt-2 font-mono tabular-nums text-2xl font-semibold text-emerald-700 dark:text-emerald-400">{{ stats.succeeded }}</div>
-    </div>
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+    </a>
+    <a
+      href="/?status_filter=failed{% if selected_repo_id %}&repo_id={{ selected_repo_id | urlencode }}{% endif %}"
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-800 rounded-xl p-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+    >
       <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Failed</div>
       <div class="mt-2 font-mono tabular-nums text-2xl font-semibold text-rose-700 dark:text-rose-400">{{ stats.failed }}</div>
-    </div>
+    </a>
     <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
       <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Average Duration</div>
       <div class="mt-2 font-mono tabular-nums text-2xl font-semibold text-slate-900 dark:text-slate-100">
@@ -142,119 +162,22 @@
     </div>
   </section>
 
-  <!-- Real-Time Pipeline Log Stream Viewer -->
-  <section id="live-log-panel" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden mb-6" aria-label="Real-Time Log Stream">
-    <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-      <div class="flex items-center gap-3 min-w-0">
-        <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">Live Log Stream</h2>
-        <span id="stream-status-label" class="font-mono text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
-          {% if executions %}Idle{% else %}No executions{% endif %}
-        </span>
-      </div>
-
-      <div class="flex flex-wrap items-center gap-2.5">
-        <select
-          id="stream-execution-select"
-          onchange="selectStreamExecution(this.value, false)"
-          aria-label="Select execution to stream"
-          class="px-3 py-1.5 text-xs font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 max-w-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-        >
-          {% if executions %}
-            {% for run in executions %}
-              <option
-                value="{{ run.id }}"
-                data-status="{{ run.status.value }}"
-                {% if loop.first %}selected{% endif %}
-              >
-                {{ run.id }} · {{ run.project_name }} ({{ run.status.value }})
-              </option>
-            {% endfor %}
-          {% else %}
-            <option value="">No executions recorded</option>
-          {% endif %}
-        </select>
-
-        <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 select-none cursor-pointer whitespace-nowrap">
-          <input id="stream-autoscroll" type="checkbox" checked class="rounded border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-blue-700 focus:ring-blue-600" />
-          <span>Auto-scroll</span>
-        </label>
-
-        <button
-          type="button"
-          id="stream-pause-btn"
-          onclick="toggleStreamPause()"
-          class="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap"
-        >
-          Pause
-        </button>
-
-        <button
-          type="button"
-          onclick="clearStreamViewer()"
-          class="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap"
-        >
-          Clear
-        </button>
-
-        <a
-          id="stream-inspect-link"
-          href="{% if executions %}/executions/{{ executions[0].id }}{% else %}#{% endif %}"
-          class="px-2.5 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 rounded-lg transition-colors whitespace-nowrap {% if not executions %}hidden{% endif %}"
-        >
-          Inspect Run
-        </a>
-      </div>
-    </div>
-
-    <!-- Real-Time Pipeline Steps Visualization -->
-    <div id="dashboard-steps-block" class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
-      <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
-        <div class="text-xs font-semibold text-slate-700 dark:text-slate-200">Pipeline Steps</div>
-        <div id="dashboard-steps-meta" class="font-mono text-[11px] text-slate-500 dark:text-slate-400">
-          {% if executions %}Loading steps...{% else %}No executions recorded{% endif %}
-        </div>
-      </div>
-      <div id="dashboard-steps-visualizer" class="min-h-[48px] text-xs text-slate-500 dark:text-slate-400">
-        {% if executions %}
-          Connecting to step tracker...
-        {% else %}
-          Trigger a webhook or test run to inspect step progress.
-        {% endif %}
-      </div>
-    </div>
-
-    <div
-      id="stream-terminal"
-      class="bg-slate-950 text-slate-100 font-mono text-xs leading-relaxed h-64 overflow-y-auto p-4 space-y-0.5"
-      role="log"
-      aria-live="polite"
-    >
-      <div class="text-slate-400">
-        {% if executions %}
-          Connecting to execution log stream...
-        {% else %}
-          Waiting for a webhook or test execution to stream live pipeline output.
-        {% endif %}
-      </div>
-    </div>
-  </section>
-
-  <!-- Filter & Search Toolbar -->
-  <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-    <form method="get" action="/" class="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+  <!-- Filter & Search Toolbar + Executions Table -->
+  <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden mb-6" aria-label="Execution History">
+    <form method="get" action="/" class="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
       <div class="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
         {% set statuses = [('all', 'All'), ('succeeded', 'Succeeded'), ('failed', 'Failed'), ('running', 'Running'), ('queued', 'Queued')] %}
         {% for key, label in statuses %}
           <a
             href="/?status_filter={{ key }}&event={{ event_filter }}&q={{ search_query | urlencode }}{% if selected_repo_id %}&repo_id={{ selected_repo_id | urlencode }}{% endif %}"
-            class="px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 {% if status_filter == key %}bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100{% endif %}"
+            class="px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 {% if status_filter == key %}bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100{% endif %}"
           >
             {{ label }}
           </a>
         {% endfor %}
       </div>
 
-      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
+      <div class="flex flex-col sm:flex-row items-stretch sm:items-center gap-2.5">
         <input type="hidden" name="status_filter" value="{{ status_filter }}" />
         {% if managed_repos %}
           <select
@@ -287,11 +210,11 @@
             name="q"
             value="{{ search_query }}"
             placeholder="Search branch, user, commit, file..."
-            class="w-full sm:w-64 px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            class="w-full sm:w-60 px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           />
           <button
             type="submit"
-            class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
             Search
           </button>
@@ -321,13 +244,13 @@
                 class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors cursor-pointer"
                 onclick="window.location='/executions/{{ run.id }}'"
               >
-                <td class="py-3.5 px-4 font-mono tabular-nums text-xs font-medium text-blue-700 dark:text-blue-400 whitespace-nowrap">
+                <td class="py-3 px-4 font-mono tabular-nums text-xs font-medium text-blue-700 dark:text-blue-400 whitespace-nowrap">
                   <a href="/executions/{{ run.id }}" class="hover:underline">{{ run.id }}</a>
                   {% if run.rerun_of_id %}
                     <div class="text-[11px] text-slate-400 dark:text-slate-500 font-normal mt-0.5">re-run of {{ run.rerun_of_id }}</div>
                   {% endif %}
                 </td>
-                <td class="py-3.5 px-4 whitespace-nowrap" data-row-status="{{ run.id }}">
+                <td class="py-3 px-4 whitespace-nowrap" data-row-status="{{ run.id }}">
                   {% if run.status.value == 'succeeded' %}
                     <span class="inline-flex items-center gap-1.5 text-xs font-medium text-emerald-700 dark:text-emerald-400">
                       <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
@@ -351,7 +274,7 @@
                     </span>
                   {% endif %}
                 </td>
-                <td class="py-3.5 px-4 whitespace-nowrap">
+                <td class="py-3 px-4 whitespace-nowrap">
                   <div class="text-xs font-medium text-slate-900 dark:text-slate-100">{{ run.event_name }}</div>
                   <div class="font-mono text-xs text-slate-500 dark:text-slate-400 mt-0.5">
                     {% if run.tag_name %}
@@ -363,7 +286,7 @@
                     {% endif %}
                   </div>
                 </td>
-                <td class="py-3.5 px-4 max-w-md">
+                <td class="py-3 px-4 max-w-md">
                   <div class="font-medium text-slate-900 dark:text-slate-100 truncate">
                     {{ run.commit_title or run.mr_title or 'Pipeline execution' }}
                   </div>
@@ -385,25 +308,25 @@
                     {% endif %}
                   </div>
                 </td>
-                <td class="py-3.5 px-4 whitespace-nowrap">
+                <td class="py-3 px-4 whitespace-nowrap">
                   <div class="text-sm text-slate-900 dark:text-slate-100">{{ run.triggered_by_name }}</div>
                   {% if run.triggered_by_username %}
                     <div class="text-xs font-mono text-slate-500 dark:text-slate-400">@{{ run.triggered_by_username }}</div>
                   {% endif %}
                 </td>
-                <td class="py-3.5 px-4 text-right font-mono tabular-nums text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                <td class="py-3 px-4 text-right font-mono tabular-nums text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap">
                   {{ run.changed_files | length }}
                 </td>
-                <td class="py-3.5 px-4 text-right font-mono tabular-nums text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap" data-row-duration="{{ run.id }}">
+                <td class="py-3 px-4 text-right font-mono tabular-nums text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap" data-row-duration="{{ run.id }}">
                   {{ run.total_duration_ms | duration_fmt }}
                 </td>
-                <td class="py-3.5 px-4 text-right font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                <td class="py-3 px-4 text-right font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
                   <div>{{ run.created_at | ts_fmt }}</div>
                   <div class="text-[11px] {% if run.cleanup_verified %}text-emerald-700 dark:text-emerald-400{% else %}text-slate-400 dark:text-slate-500{% endif %}">
                     {% if run.cleanup_verified %}Cleaned{% else %}Pending cleanup{% endif %}
                   </div>
                 </td>
-                <td class="py-3.5 px-4 text-right whitespace-nowrap" onclick="event.stopPropagation();">
+                <td class="py-3 px-4 text-right whitespace-nowrap" onclick="event.stopPropagation();">
                   <div class="inline-flex items-center gap-1.5">
                     <button
                       type="button"
@@ -460,36 +383,163 @@
       {% endif %}
     {% else %}
       <div class="py-16 px-6 text-center max-w-lg mx-auto">
-        <h2 class="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">No pipeline executions recorded yet</h2>
-        <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">
-          Point a GitLab project webhook to <code class="font-mono text-xs bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">POST /webhook/gitlab</code>
-          for Push, Tag Push, or Merge Request events, or run an end-to-end local Git repository test below.
-        </p>
-        {% if local_simulator_enabled %}
-          <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
-            <button
-              type="button"
-              onclick="openTestModal()"
-              class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
-            >
-              Run Local Git Test
-            </button>
+        {% if has_active_filters %}
+          <h2 class="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">No matching pipeline executions</h2>
+          <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">
+            No executions matched the active status, repository, event, or search filters.
+          </p>
+          <div class="mt-5">
             <a
-              href="/config"
-              class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap"
+              href="/"
+              class="inline-flex px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
             >
-              View SSH &amp; Config
+              Clear Filters
             </a>
           </div>
+        {% else %}
+          <h2 class="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">No pipeline executions recorded yet</h2>
+          <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">
+            Point a GitLab project webhook to <code class="font-mono text-xs bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">POST /webhook/gitlab</code>
+            for Push, Tag Push, or Merge Request events, or run an end-to-end local Git repository test below.
+          </p>
+          {% if local_simulator_enabled %}
+            <div class="mt-6 flex flex-wrap items-center justify-center gap-3">
+              <button
+                type="button"
+                onclick="openTestModal()"
+                class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
+              >
+                Run Local Git Test
+              </button>
+              <a
+                href="/config"
+                class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap"
+              >
+                View SSH &amp; Config
+              </a>
+            </div>
+          {% endif %}
         {% endif %}
       </div>
     {% endif %}
+  </section>
+
+  <!-- Real-Time Pipeline Log Stream Viewer (auto-expands on active runs or when clicking Stream) -->
+  {% set has_live_run = has_queue_activity or (executions | selectattr('status.value', 'in', ['queued', 'cloning', 'running']) | list | length > 0) %}
+  <section id="live-log-panel" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden" aria-label="Real-Time Log Stream">
+    <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">Live Log Stream</h2>
+        <span id="stream-status-label" class="font-mono text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+          {% if executions %}Idle{% else %}No executions{% endif %}
+        </span>
+      </div>
+
+      <div class="flex flex-wrap items-center gap-2">
+        <select
+          id="stream-execution-select"
+          onchange="selectStreamExecution(this.value, false)"
+          aria-label="Select execution to stream"
+          class="px-3 py-1.5 text-xs font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-100 max-w-xs focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        >
+          {% if executions %}
+            {% for run in executions %}
+              <option
+                value="{{ run.id }}"
+                data-status="{{ run.status.value }}"
+                {% if loop.first %}selected{% endif %}
+              >
+                {{ run.id }} · {{ run.project_name }} ({{ run.status.value }})
+              </option>
+            {% endfor %}
+          {% else %}
+            <option value="">No executions recorded</option>
+          {% endif %}
+        </select>
+
+        <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 select-none cursor-pointer whitespace-nowrap px-1">
+          <input id="stream-autoscroll" type="checkbox" checked class="rounded border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-blue-700 focus:ring-blue-600" />
+          <span>Auto-scroll</span>
+        </label>
+
+        <button
+          type="button"
+          id="stream-pause-btn"
+          onclick="toggleStreamPause()"
+          class="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        >
+          Pause
+        </button>
+
+        <button
+          type="button"
+          onclick="clearStreamViewer()"
+          class="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        >
+          Clear
+        </button>
+
+        <a
+          id="stream-inspect-link"
+          href="{% if executions %}/executions/{{ executions[0].id }}{% else %}#{% endif %}"
+          class="px-2.5 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 rounded-lg transition-colors whitespace-nowrap {% if not executions %}hidden{% endif %}"
+        >
+          Inspect Run
+        </a>
+
+        <button
+          type="button"
+          id="live-log-toggle-btn"
+          onclick="setLiveLogExpanded()"
+          aria-expanded="{{ 'true' if has_live_run else 'false' }}"
+          aria-controls="live-log-body"
+          class="px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        >
+          {{ 'Collapse' if has_live_run else 'Expand' }}
+        </button>
+      </div>
+    </div>
+
+    <div id="live-log-body" class="{% if not has_live_run %}hidden{% endif %}">
+      <!-- Real-Time Pipeline Steps Visualization -->
+      <div id="dashboard-steps-block" class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-950/50">
+        <div class="flex flex-wrap items-center justify-between gap-2 mb-2.5">
+          <div class="text-xs font-semibold text-slate-700 dark:text-slate-200">Pipeline Steps</div>
+          <div id="dashboard-steps-meta" class="font-mono text-[11px] text-slate-500 dark:text-slate-400">
+            {% if executions %}Loading steps...{% else %}No executions recorded{% endif %}
+          </div>
+        </div>
+        <div id="dashboard-steps-visualizer" class="min-h-[48px] text-xs text-slate-500 dark:text-slate-400">
+          {% if executions %}
+            Connecting to step tracker...
+          {% else %}
+            Trigger a webhook or test run to inspect step progress.
+          {% endif %}
+        </div>
+      </div>
+
+      <div
+        id="stream-terminal"
+        class="bg-slate-950 text-slate-100 font-mono text-xs leading-relaxed h-64 overflow-y-auto p-4 space-y-0.5"
+        role="log"
+        aria-live="polite"
+      >
+        <div class="text-slate-400">
+          {% if executions %}
+            Connecting to execution log stream...
+          {% else %}
+            Waiting for a webhook or test execution to stream live pipeline output.
+          {% endif %}
+        </div>
+      </div>
+    </div>
   </section>
 
   <!-- Local Webhook Simulation Modal -->
   {% if local_simulator_enabled %}
     <div
       id="test-webhook-modal"
+      onclick="if (event.target === this) closeTestModal()"
       class="fixed inset-0 z-50 hidden items-center justify-center bg-slate-900/50 dark:bg-black/70 p-4"
       role="dialog"
       aria-modal="true"
@@ -878,6 +928,18 @@
       streamTimer = setInterval(pollStreamOnce, 350);
     }
 
+    function setLiveLogExpanded(forceExpanded) {
+      const body = document.getElementById("live-log-body");
+      const btn = document.getElementById("live-log-toggle-btn");
+      if (!body) return;
+      const expand = typeof forceExpanded === "boolean" ? forceExpanded : body.classList.contains("hidden");
+      body.classList.toggle("hidden", !expand);
+      if (btn) {
+        btn.textContent = expand ? "Collapse" : "Expand";
+        btn.setAttribute("aria-expanded", expand ? "true" : "false");
+      }
+    }
+
     function selectStreamExecution(executionId, scrollToPanel) {
       if (!executionId) return;
       currentStreamId = executionId;
@@ -909,6 +971,7 @@
       }
 
       if (scrollToPanel) {
+        setLiveLogExpanded(true);
         const panel = document.getElementById("live-log-panel");
         if (panel) panel.scrollIntoView({ behavior: "smooth", block: "nearest" });
       }

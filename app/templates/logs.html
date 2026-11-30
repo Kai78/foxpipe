@@ -11,29 +11,49 @@
 
 {% block content %}
   <div class="mb-6">
-    <h1 class="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">foxpipe Logs</h1>
+    <h1 class="font-display text-2xl font-bold tracking-tight text-balance text-slate-900 dark:text-slate-100">foxpipe Logs</h1>
     <p class="mt-1 text-sm text-slate-600 dark:text-slate-400 font-mono">{{ log_file_path }}</p>
   </div>
 
   <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-    <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-4">
-      <div class="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
+    <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg self-start">
         {% for lvl in ['ALL', 'INFO', 'WARNING', 'ERROR'] %}
           <a
             href="/logs?level={{ lvl }}&limit={{ limit }}"
-            class="px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 {% if level_filter == lvl %}bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100{% endif %}"
+            class="px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 {% if level_filter == lvl %}bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100{% endif %}"
           >
             {{ lvl }}
           </a>
         {% endfor %}
       </div>
-      <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">Showing latest {{ log_entries | length }} entries</span>
+
+      <div class="flex flex-wrap items-center gap-2.5">
+        <label for="logs-text-filter" class="sr-only">Filter displayed log entries</label>
+        <input
+          id="logs-text-filter"
+          type="search"
+          oninput="filterLogEntries(this.value)"
+          placeholder="Filter messages..."
+          class="w-56 sm:w-64 px-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        />
+        <button
+          type="button"
+          onclick="copyVisibleLogs(this)"
+          class="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        >
+          Copy Visible
+        </button>
+        <span id="logs-visible-count" class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+          Showing latest {{ log_entries | length }} entries
+        </span>
+      </div>
     </div>
 
     {% if log_entries %}
-      <div class="divide-y divide-slate-200 dark:divide-slate-800 font-mono text-xs">
+      <div id="logs-entry-list" class="divide-y divide-slate-200 dark:divide-slate-800 font-mono text-xs">
         {% for entry in log_entries %}
-          <div class="px-5 py-2.5 flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-4 hover:bg-slate-50 dark:hover:bg-slate-800/50">
+          <div class="log-entry-row px-5 py-2.5 flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-4 hover:bg-slate-50 dark:hover:bg-slate-800/50">
             <span class="tabular-nums text-slate-400 dark:text-slate-500 shrink-0">{{ entry.timestamp or '—' }}</span>
             <span class="font-semibold w-16 shrink-0 {% if entry.level == 'ERROR' %}text-rose-700 dark:text-rose-400{% elif entry.level == 'WARNING' %}text-amber-700 dark:text-amber-400{% else %}text-blue-700 dark:text-blue-400{% endif %}">
               {{ entry.level }}
@@ -42,8 +62,50 @@
           </div>
         {% endfor %}
       </div>
+      <div id="logs-filter-empty" class="hidden p-8 text-center text-sm text-slate-500 dark:text-slate-400">
+        No visible log entries matched your search query.
+      </div>
     {% else %}
       <div class="p-8 text-center text-sm text-slate-500 dark:text-slate-400">No log entries matching the selected level.</div>
     {% endif %}
   </section>
+{% endblock %}
+
+{% block scripts %}
+  <script>
+    function filterLogEntries(query) {
+      const cleaned = (query || "").trim().toLowerCase();
+      const rows = document.querySelectorAll(".log-entry-row");
+      const emptyBox = document.getElementById("logs-filter-empty");
+      const countEl = document.getElementById("logs-visible-count");
+      let shown = 0;
+
+      rows.forEach((row) => {
+        const match = !cleaned || (row.textContent || "").toLowerCase().includes(cleaned);
+        row.classList.toggle("hidden", !match);
+        if (match) shown += 1;
+      });
+
+      if (emptyBox) {
+        emptyBox.classList.toggle("hidden", rows.length === 0 || shown > 0);
+      }
+      if (countEl) {
+        countEl.textContent = cleaned
+          ? `${shown} of ${rows.length} entries shown`
+          : `Showing latest ${rows.length} entries`;
+      }
+    }
+
+    function copyVisibleLogs(btn) {
+      const rows = Array.from(document.querySelectorAll(".log-entry-row:not(.hidden)"));
+      const text = rows
+        .map((r) => (r.textContent || "").replace(/\s+/g, " ").trim())
+        .filter(Boolean)
+        .join("\n");
+      if (window.foxpipeCopyText && text) {
+        return window.foxpipeCopyText(text, btn);
+      }
+      return Promise.resolve();
+    }
+  </script>
 {% endblock %}

@@ -11,12 +11,40 @@
 {% endblock %}
 
 {% block content %}
-  <div class="mb-6">
-    <h1 class="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100">Configuration &amp; Security</h1>
+  <div class="mb-5">
+    <h1 class="font-display text-2xl font-bold tracking-tight text-balance text-slate-900 dark:text-slate-100">Configuration &amp; Security</h1>
     <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
-      Navigate configuration sections in the tree to manage branding, local users, LDAP directory authentication, GitLab webhooks, SSH keys, pipeline workers, and audit database storage.
+      Manage branding, local users, LDAP directory authentication, GitLab webhooks, SSH keys, pipeline workers, and audit database storage.
     </p>
   </div>
+
+  <!-- Horizontal Section Switcher (Synced with Sidebar Tree) -->
+  <nav
+    id="config-section-tabs"
+    aria-label="Configuration sections"
+    class="mb-6 flex items-center gap-1 p-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto"
+  >
+    {% set cfg_tabs = [
+      ('branding', 'Branding & General'),
+      ('security', 'Users & LDAP'),
+      ('webhook', 'Webhooks & Hooks'),
+      ('ssh', 'SSH Keys'),
+      ('pipeline', 'Pipeline & Workers'),
+      ('storage', 'Storage & Logging'),
+      ('yaml', 'YAML Inspector'),
+      ('all', 'All Sections'),
+    ] %}
+    {% for sec_key, sec_label in cfg_tabs %}
+      <button
+        type="button"
+        data-config-tab="{{ sec_key }}"
+        onclick="selectConfigSection('{{ sec_key }}')"
+        class="config-section-tab px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 {% if active_section == sec_key %}bg-slate-900 dark:bg-blue-600 text-white{% else %}text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800{% endif %}"
+      >
+        {{ sec_label }}
+      </button>
+    {% endfor %}
+  </nav>
 
   {% if notice %}
     <div class="mb-6 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 rounded-xl p-4 text-sm text-emerald-800 dark:text-emerald-200">
@@ -46,7 +74,7 @@
                 Customize the brand title, sign-in subtitle, and header/login logo. Leave logo fields blank to use the built-in default mark.
               </p>
             </div>
-            <div class="flex items-center gap-3 shrink-0 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg px-3.5 py-2.5">
+            <div class="flex items-center gap-3 shrink-0 bg-slate-50/90 dark:bg-slate-950/60 rounded-lg px-3.5 py-2.5">
               {{ render_brand_logo(config.branding, "w-14 h-14", 56) }}
               <div class="min-w-0">
                 <div class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100 truncate max-w-[12rem]">{{ config.branding.brand_name }}</div>
@@ -680,7 +708,7 @@
             </span>
           </div>
 
-          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-4">
+          <div class="p-4 rounded-xl bg-slate-50/90 dark:bg-slate-950/60 space-y-4">
             <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
               <div>
                 <label for="listener_mode" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -701,7 +729,7 @@
                 </select>
               </div>
               <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
-                <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900">
                   <div class="flex items-center justify-between gap-2">
                     <span class="font-medium text-slate-700 dark:text-slate-300">HTTP Webhooks</span>
                     <span id="listener-wh-status" class="font-mono font-semibold {% if config.webhook.listen_webhooks %}text-emerald-700 dark:text-emerald-400{% else %}text-slate-400 dark:text-slate-500{% endif %}">
@@ -710,7 +738,7 @@
                   </div>
                   <div class="mt-1 font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate">POST /webhook/gitlab</div>
                 </div>
-                <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900">
                   <div class="flex items-center justify-between gap-2">
                     <span class="font-medium text-slate-700 dark:text-slate-300">Local Hooks</span>
                     <span id="listener-lh-status" class="font-mono font-semibold {% if config.webhook.listen_local_hooks %}text-emerald-700 dark:text-emerald-400{% else %}text-slate-400 dark:text-slate-500{% endif %}">
@@ -829,7 +857,7 @@
             </p>
           </div>
 
-          <div class="text-xs font-mono text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-3.5 space-y-1.5">
+          <div class="text-xs font-mono text-slate-600 dark:text-slate-300 bg-slate-50/90 dark:bg-slate-950/60 rounded-lg p-3.5 space-y-1.5">
             <div>Private Key: {{ config.ssh.private_key_path }} ({% if ssh_status.private_key_exists %}Present · mode {{ ssh_status.permissions }}{% else %}Not generated yet{% endif %})</div>
             <div>Host Checking: {{ config.ssh.strict_host_key_checking }}</div>
             {% if ssh_status.fingerprint %}
@@ -839,7 +867,16 @@
 
           {% if ssh_status.public_key %}
             <div>
-              <div class="text-xs font-medium text-slate-700 dark:text-slate-300 mb-1.5">Public Key (add to GitLab Deploy Keys)</div>
+              <div class="flex items-center justify-between gap-2 mb-1.5">
+                <div class="text-xs font-medium text-slate-700 dark:text-slate-300">Public Key (add to GitLab Deploy Keys)</div>
+                <button
+                  type="button"
+                  onclick="window.foxpipeCopyText && window.foxpipeCopyText({{ ssh_status.public_key | tojson }}, this)"
+                  class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                >
+                  Copy Public Key
+                </button>
+              </div>
               <pre class="p-3 bg-slate-900 dark:bg-slate-950 dark:border dark:border-slate-800 text-slate-100 rounded-lg font-mono text-xs overflow-x-auto whitespace-pre-wrap break-all">{{ ssh_status.public_key }}</pre>
             </div>
           {% else %}
@@ -1115,7 +1152,7 @@
             </p>
           </div>
 
-          <div class="text-xs font-mono text-slate-600 dark:text-slate-300 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-lg p-3.5 space-y-1">
+          <div class="text-xs font-mono text-slate-600 dark:text-slate-300 bg-slate-50/90 dark:bg-slate-950/60 rounded-lg p-3.5 space-y-1">
             <div>Active vendor: {{ db_info.engine }} · Target: {{ db_info.path }}</div>
             <div class="tabular-nums">Size: {{ db_info.size_human }} · Rows: {{ db_info.row_count }}{% if db_info.engine == 'sqlite' %} · WAL: {{ db_info.wal_mode }}{% endif %}</div>
           </div>
@@ -1350,14 +1387,23 @@
       <!-- SECTION: EFFECTIVE YAML INSPECTOR -->
       <div data-config-section="yaml" class="config-section-panel">
         <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-          <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+          <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Effective YAML Configuration</h2>
               <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono">{{ config.config_path }}</p>
             </div>
-            <span class="text-xs font-mono text-slate-500 dark:text-slate-400">
-              Webhook Token: {% if config.webhook.secret_token %}Configured{% else %}Unset (open){% endif %}
-            </span>
+            <div class="flex items-center gap-3 shrink-0">
+              <span class="text-xs font-mono text-slate-500 dark:text-slate-400">
+                Webhook Token: {% if config.webhook.secret_token %}Configured{% else %}Unset (open){% endif %}
+              </span>
+              <button
+                type="button"
+                onclick="window.foxpipeCopyText && window.foxpipeCopyText(effectiveConfigYamlText, this)"
+                class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                Copy YAML
+              </button>
+            </div>
           </div>
           <pre class="p-5 bg-slate-900 dark:bg-slate-950 text-slate-100 font-mono text-xs leading-relaxed overflow-x-auto">{{ config_yaml_text }}</pre>
         </section>
@@ -1369,6 +1415,7 @@
   <script>
     let activeSectionState = {{ active_section | tojson }};
     const allowedEventsState = {{ config.webhook.allowed_events | tojson }};
+    const effectiveConfigYamlText = {{ config_yaml_text | tojson }};
 
     function selectConfigSection(sectionName, anchorId) {
       activeSectionState = sectionName || "branding";
@@ -1381,6 +1428,18 @@
         const panelKey = panel.getAttribute("data-config-section");
         const visible = activeSectionState === "all" || panelKey === activeSectionState;
         panel.classList.toggle("hidden", !visible);
+      });
+
+      document.querySelectorAll(".config-section-tab").forEach((tab) => {
+        const tabKey = tab.getAttribute("data-config-tab");
+        const isCurrent = tabKey === activeSectionState;
+        tab.classList.toggle("bg-slate-900", isCurrent);
+        tab.classList.toggle("dark:bg-blue-600", isCurrent);
+        tab.classList.toggle("text-white", isCurrent);
+        tab.classList.toggle("text-slate-600", !isCurrent);
+        tab.classList.toggle("dark:text-slate-300", !isCurrent);
+        tab.classList.toggle("hover:bg-slate-100", !isCurrent);
+        tab.classList.toggle("dark:hover:bg-slate-800", !isCurrent);
       });
 
       document.querySelectorAll(".tree-node-btn").forEach((btn) => {
