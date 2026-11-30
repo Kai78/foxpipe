@@ -27,6 +27,7 @@
     />
     <link rel="icon" type="image/png" href="/static/img/default_logo.png?v=2" />
     <link rel="stylesheet" href="/static/css/styles.css?v=5" />
+    {% block head_extra %}{% endblock %}
   </head>
   <body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased selection:bg-blue-100 selection:text-blue-900 dark:selection:bg-blue-900 dark:selection:text-blue-100 transition-colors duration-150">
     <div class="min-h-screen flex flex-col lg:flex-row">
@@ -77,6 +78,16 @@
             </a>
 
             <a
+              href="/repositories"
+              class="flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 {% if active_nav == 'repositories' %}bg-slate-900 dark:bg-blue-600 text-white{% else %}text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800{% endif %}"
+            >
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M2.25 12.75V12A2.25 2.25 0 014.5 9.75h15A2.25 2.25 0 0121.75 12v.75m-8.69-6.44l-2.12-2.12a1.5 1.5 0 00-1.061-.44H4.5A2.25 2.25 0 002.25 6v12a2.25 2.25 0 002.25 2.25h15A2.25 2.25 0 0021.75 18V9a2.25 2.25 0 00-2.25-2.25h-5.379a1.5 1.5 0 01-1.06-.44z" />
+              </svg>
+              <span>Repositories</span>
+            </a>
+
+            <a
               href="/statistics"
               class="flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 {% if active_nav == 'statistics' %}bg-slate-900 dark:bg-blue-600 text-white{% else %}text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800{% endif %}"
             >
@@ -84,6 +95,16 @@
                 <path stroke-linecap="round" stroke-linejoin="round" d="M3 13.125C3 12.504 3.504 12 4.125 12h2.25c.621 0 1.125.504 1.125 1.125v6.75C7.5 20.496 6.996 21 6.375 21h-2.25A1.125 1.125 0 013 19.875v-6.75zM9.75 8.625c0-.621.504-1.125 1.125-1.125h2.25c.621 0 1.125.504 1.125 1.125v11.25c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V8.625zM16.5 4.125c0-.621.504-1.125 1.125-1.125h2.25C20.496 3 21 3.504 21 4.125v15.75c0 .621-.504 1.125-1.125 1.125h-2.25a1.125 1.125 0 01-1.125-1.125V4.125z" />
               </svg>
               <span>Statistics</span>
+            </a>
+
+            <a
+              href="/webhooks/debugger"
+              class="flex items-center gap-3 px-3 py-2.5 text-sm font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 {% if active_nav == 'debugger' %}bg-slate-900 dark:bg-blue-600 text-white{% else %}text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800{% endif %}"
+            >
+              <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M17.25 6.75L22.5 12l-5.25 5.25m-10.5 0L1.5 12l5.25-5.25m7.5-3l-4.5 16.5" />
+              </svg>
+              <span>Webhook Debugger</span>
             </a>
 
             <!-- Configuration + Embedded Sidebar Tree -->
@@ -784,6 +805,8 @@
             index: s.step_index || i + 1,
             name: s.name || `Step ${i + 1}`,
             command: s.command || "",
+            stage: s.stage || "",
+            config_file: s.config_file || "",
             status: s.status || "pending",
             duration_ms: s.duration_ms || 0,
             exit_code: s.exit_code,
@@ -837,7 +860,7 @@
             {
               index: 3,
               name: "Load Pipeline Steps",
-              command: "Read .pipeline.yml / default scripts",
+              command: "Parse .gitlab-ci.yml via gitlab-ci-local",
               status: loadStatus,
               duration_ms: 0,
             },
@@ -921,6 +944,17 @@
           titleSpan.textContent = `${String(node.index).padStart(2, "0")}. ${node.name}`;
           topRow.appendChild(titleSpan);
           card.appendChild(topRow);
+
+          if (node.stage || node.config_file) {
+            const metaLine = document.createElement("div");
+            metaLine.className = "font-mono text-[10px] text-slate-500 dark:text-slate-400 truncate";
+            const parts = [];
+            if (node.stage) parts.push(`stage:${node.stage}`);
+            if (node.config_file) parts.push(node.config_file);
+            metaLine.textContent = parts.join(" · ");
+            metaLine.title = metaLine.textContent;
+            card.appendChild(metaLine);
+          }
 
           if (node.command) {
             const cmdLine = document.createElement("div");

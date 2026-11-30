@@ -21,6 +21,10 @@ webhook:
   allowed_repo_hosts: []
   # Enable local test repo simulation endpoint for end-to-end verification
   enable_local_simulator: true
+  # Listen on inbound GitLab HTTP webhooks (/webhook/gitlab and /webhook/gitlab/{slug})
+  listen_webhooks: true
+  # Listen on Local Git Hooks (/hooks/local and /hooks/local/{slug})
+  listen_local_hooks: true
 
 ssh:
   # Path to the SSH private key used to authenticate with GitLab
@@ -37,12 +41,25 @@ ssh:
 pipeline:
   # Base directory where ephemeral temporary clone workspaces are created
   temp_base_dir: "/tmp/gitlab_pipeline_workspaces"
-  # Config file inside the cloned repository defining pipeline steps
-  repo_config_filename: ".pipeline.yml"
+  # Primary GitLab CI config file inside the cloned repository (parsed & run via gitlab-ci-local)
+  repo_config_filename: ".gitlab-ci.yml"
   # Alternative repo config filenames checked if primary is absent
   fallback_config_filenames:
+    - ".pipeline.yml"
     - ".gitlab-pipeline.yml"
     - "pipeline.yml"
+  # gitlab-ci-local executor mode: "shell" (--force-shell-executor), "auto", or "docker"
+  executor: "shell"
+  # Isolate shell executor job artifacts/working directories via gitlab-ci-local --shell-isolation
+  shell_isolation: true
+  # Optional explicit path to gitlab-ci-local CLI binary (empty = auto-detect)
+  gitlab_ci_local_bin: ""
+  # Discover and execute matching CI YAML files across subdirectories (monorepo support)
+  discover_subdirectories: true
+  # When multiple CI files exist, run only those in directories touched by changed files
+  only_changed_directories: false
+  # Working directory for subdirectory CI files: "repo_root" (GitLab standard) or "file_dir"
+  subdir_cwd_mode: "repo_root"
   # Fallback commands executed if the repository does not contain a pipeline config file
   default_scripts:
     - name: "Inspect Workspace"

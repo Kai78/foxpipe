@@ -410,7 +410,7 @@ def test_local_users_security_and_tree_config(tmp_path: Path) -> None:
                 "username": "alice.ci",
                 "display_name": "Alice CI",
                 "email": "alice@example.internal",
-                "role": "operator",
+                "role": "admin",
                 "password": "alice-password-123",
                 "confirm_password": "alice-password-123",
             },
@@ -1050,6 +1050,189 @@ def test_statistics_page_clickable_breadcrumbs_and_execution_nav(tmp_path: Path)
         assert 'href="/executions/exec-stat-02"' in detail.text  # Older
 
 
+def test_webhook_debugger_syntax_highlighting_edit_local_user_and_log_download(tmp_path: Path) -> None:
+    """Verify Webhook Debugger + Highlight.js assets, editing local users, and downloading raw execution logs."""
+    from app.models import ExecutionRecord, ExecutionStatus
 
+    cfg_file = _write_test_config(tmp_path, auth_enabled=True)
+    app = create_app(cfg_file)
+    repo = app.state.repository
 
+    sample_payload = {
+        "object_kind": "push",
+        "event_name": "push",
+        "ref": "refs/heads/release-v2",
+        "checkout_sha": "cafebabe99887766",
+        "user_username": "mchen",
+        "project": {
+            "name": "billing-api",
+            "path_with_namespace": "core/billing-api",
+            "git_ssh_url": "git@gitlab.example.com:core/billing-api.git",
+        },
+        "total_commits_count": 2,
+    }
 
+    repo.create_execution(
+        ExecutionRecord(
+            id="exec-dbg-01",
+            status=ExecutionStatus.SUCCEEDED,
+            event_name="Push Hook",
+            object_kind="push",
+            project_name="billing-api",
+            project_namespace="core/billing-api",
+            git_ssh_url="git@gitlab.example.com:core/billing-api.git",
+            branch_name="release-v2",
+            tag_name="",
+            commit_sha="cafebabe99887766",
+            commit_title="Release prep",
+            commit_message="Release prep",
+            triggered_by_name="Maya Chen",
+            triggered_by_username="mchen",
+            triggered_by_email="mchen@example.com",
+            mr_iid=None,
+            mr_title="",
+            mr_source_branch="",
+            mr_target_branch="",
+            changed_files=[],
+            commits=[],
+            variables={"GITLAB_BRANCH": "release-v2"},
+            steps=[
+                {
+                    "step_index": 1,
+                    "name": "Run Unit Tests",
+                    "command": "pytest -q",
+                    "exit_code": 0,
+                    "stdout": "18 passed in 0.42s\nRAW_LINE_CHECK_OK",
+                    "stderr": "deprecation-warning-line",
+                    "duration_ms": 420,
+                    "status": "succeeded",
+                }
+            ],
+            pipeline_config_source=".pipeline.yml",
+            temp_workspace_path="",
+            cleanup_verified=True,
+            clone_duration_ms=80,
+            total_duration_ms=500,
+            error_message="",
+            raw_payload=sample_payload,
+            created_at="2026-05-02T12:00:00Z",
+            config_snapshot={"headers": {"X-Gitlab-Event": "Push Hook", "Content-Type": "application/json"}},
+        )
+    )
+
+    with TestClient(app) as client:
+        # Unauthenticated debugger & log download redirect to /login
+        assert client.get("/webhooks/debugger", follow_redirects=False).status_code == 303
+        assert client.get("/executions/exec-dbg-01/logs/download", follow_redirects=False).status_code == 303
+
+        login_page = client.get("/login")
+        csrf = _extract_csrf(login_page.text)
+        client.post(
+            "/login/setup",
+            data={
+                "username": "opsadmin",
+                "passcode": "super-secret-pass",
+                "confirm_passcode": "super-secret-pass",
+                "next_url": "/webhooks/debugger",
+                "csrf_token": csrf,
+            },
+            follow_redirects=False,
+        )
+
+        # 1. Webhook Debugger renders raw JSON payload + Highlight.js assets
+        dbg = client.get("/webhooks/debugger?execution_id=exec-dbg-01")
+        assert dbg.status_code == 200
+        assert 'href="/webhooks/debugger"' in dbg.text
+        assert "Webhook Debugger" in dbg.text
+        assert "Raw JSON Payload" in dbg.text
+        assert "cafebabe99887766" in dbg.text
+        assert "core/billing-api" in dbg.text
+        assert "/static/vendor/highlight/highlight.min.js" in dbg.text
+        assert "/static/vendor/highlight/highlight-theme.css" in dbg.text
+        assert "hljs.highlightElement" in dbg.text
+        assert client.get("/static/vendor/highlight/highlight.min.js").status_code == 200
+        assert client.get("/static/vendor/highlight/highlight-theme.css").status_code == 200
+
+        payload_dl = client.get("/webhooks/debugger/exec-dbg-01/payload.json")
+        assert payload_dl.status_code == 200
+        assert "attachment;" in payload_dl.headers.get("content-disposition", "")
+        assert '"checkout_sha": "cafebabe99887766"' in payload_dl.text
+
+        # 2. Execution detail shows 'Download Logs' button and log export endpoint returns .log file
+        detail = client.get("/executions/exec-dbg-01")
+        assert detail.status_code == 200
+        assert "Download Logs" in detail.text
+        assert 'href="/executions/exec-dbg-01/logs/download"' in detail.text
+
+        log_dl = client.get("/executions/exec-dbg-01/logs/download")
+        assert log_dl.status_code == 200
+        assert log_dl.headers["content-type"].startswith("text/plain")
+        assert 'filename="foxpipe-exec-dbg-01.log"' in log_dl.headers.get("content-disposition", "")
+        assert "Execution ID: exec-dbg-01" in log_dl.text
+        assert "$ pytest -q" in log_dl.text
+        assert "RAW_LINE_CHECK_OK" in log_dl.text
+        assert "deprecation-warning-line" in log_dl.text
+
+        # 3. Create and edit a local user (display_name, email, role, active state, password)
+        sec_page = client.get("/config?section=security")
+        assert sec_page.status_code == 200
+        sec_csrf = _extract_csrf(sec_page.text)
+
+        client.post(
+            "/config/security/users/add",
+            data={
+                "csrf_token": sec_csrf,
+                "username": "bob.dev",
+                "display_name": "Bob Dev",
+                "email": "bob@old.internal",
+                "role": "operator",
+                "password": "initial-password-1",
+                "confirm_password": "initial-password-1",
+            },
+            follow_redirects=False,
+        )
+
+        edit_resp = client.post(
+            "/config/security/users/bob.dev/edit",
+            data={
+                "csrf_token": sec_csrf,
+                "display_name": "Bob Lead",
+                "email": "bob@new.internal",
+                "role": "admin",
+                "is_active": "1",
+                "new_password": "updated-password-2",
+                "confirm_password": "updated-password-2",
+            },
+            follow_redirects=False,
+        )
+        assert edit_resp.status_code == 303
+        assert "notice=" in edit_resp.headers["location"]
+
+        updated_user = app.state.repository.get_local_user("bob.dev")
+        assert updated_user is not None
+        assert updated_user.display_name == "Bob Lead"
+        assert updated_user.email == "bob@new.internal"
+        assert updated_user.role == "admin"
+        assert updated_user.is_active is True
+
+        # Sign out and sign in as edited user with new password
+        client.post("/logout", data={"csrf_token": sec_csrf}, follow_redirects=False)
+        login2 = client.get("/login")
+        csrf2 = _extract_csrf(login2.text)
+        bob_login = client.post(
+            "/login",
+            data={
+                "username": "bob.dev",
+                "password": "updated-password-2",
+                "next_url": "/config?section=security",
+                "csrf_token": csrf2,
+            },
+            follow_redirects=False,
+        )
+        assert bob_login.status_code == 303
+        assert bob_login.headers["location"] == "/config?section=security"
+
+        sec_after = client.get("/config?section=security")
+        assert sec_after.status_code == 200
+        assert "Bob Lead" in sec_after.text
+        assert "bob@new.internal" in sec_after.text

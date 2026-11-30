@@ -37,6 +37,7 @@ class AuthenticatedUser:
     display_name: str
     email: str
     auth_source: str  # "ldap" | "local" | "anonymous"
+    role: str = "admin"  # "admin" | "operator"
 
 
 @dataclass(slots=True)
@@ -110,6 +111,7 @@ def set_session_cookie(response: Response, request: Request, user: Authenticated
             "d": user.display_name,
             "e": user.email,
             "s": user.auth_source,
+            "r": user.role,
         }
     )
     https = is_https_request(request)
@@ -167,6 +169,7 @@ def get_session_user(request: Request, config: AppConfig) -> AuthenticatedUser |
             display_name=str(data.get("d") or data["u"]),
             email=str(data.get("e") or ""),
             auth_source=str(data.get("s") or "local"),
+            role=str(data.get("r") or "admin"),
         )
     except (BadSignature, SignatureExpired):
         return None
@@ -288,6 +291,60 @@ def change_local_user_password(
     repository.update_local_user_password(user.username, hashed)
 
 
+def update_local_user_account(
+    username: str,
+    display_name: str,
+    email: str,
+    role: str,
+    actor_username: str,
+    config: AppConfig,
+    repository: AbstractAuditRepository,
+    new_password: str = "",
+    confirm_password: str = "",
+    is_active: bool | None = None,
+) -> LocalUserRecord:
+    """Edit an existing local user's profile, role, active state, and optionally password."""
+    user = repository.get_local_user(username)
+    if user is None:
+        raise ValueError(f"Local user '{username}' was not found.")
+
+    clean_role = role.strip().lower()
+    if clean_role not in {"admin", "operator"}:
+        raise ValueError("Role must be admin or operator.")
+
+    clean_display = display_name.strip()[:80] or user.username
+    clean_email = email.strip()[:120]
+
+    if is_active is False and user.is_active:
+        if user.username.lower() == actor_username.strip().lower():
+            raise ValueError("You cannot disable your own active account.")
+        active_users = [u for u in repository.list_local_users() if u.is_active]
+        if len(active_users) <= 1 and not config.auth.ldap.enabled:
+            raise ValueError("Cannot disable the last active local user while LDAP is disabled.")
+
+    if new_password or confirm_password:
+        if new_password != confirm_password:
+            raise ValueError("Passwords do not match.")
+        if len(new_password) < 8:
+            raise ValueError("Password must be at least 8 characters long.")
+        if len(new_password) > 256:
+            raise ValueError("Password must be 256 characters or fewer.")
+
+    repository.update_local_user(
+        user.username,
+        display_name=clean_display,
+        email=clean_email,
+        role=clean_role,
+        is_active=is_active,
+    )
+    if new_password:
+        repository.update_local_user_password(user.username, _hash_passcode(new_password))
+
+    updated = repository.get_local_user(user.username)
+    assert updated is not None
+    return updated
+
+
 def toggle_local_user_status(
     username: str,
     actor_username: str,
@@ -366,6 +423,7 @@ def authenticate_local_admin(
                         display_name=user_record.display_name or user_record.username,
                         email=user_record.email,
                         auth_source="local",
+                        role=user_record.role or "operator",
                     ),
                 )
             return AuthResult(success=False, error_message="Invalid username or password.")
@@ -566,3 +624,85 @@ def _entry_list(entry: object, attr_name: str) -> list[str]:
         return [str(v) for v in val.values]
     except Exception:
         return []
+
+
+REPO_ROLE_RANK = {
+    "viewer": 1,
+    "operator": 2,
+    "maintainer": 3,
+    "admin": 4,
+}
+
+
+def is_global_admin(
+    user: AuthenticatedUser,
+    config: AppConfig,
+    repository: AbstractAuditRepository,
+) -> bool:
+    """Return True if user has global admin permissions across all repositories."""
+    if not config.auth.enabled or user.auth_source in {"disabled", "ldap"}:
+        return True
+    try:
+        local_user = repository.get_local_user(user.username)
+    except Exception:
+        return (user.role or "admin") == "admin"
+    if local_user is None:
+        return (user.role or "admin") == "admin"
+    return local_user.role == "admin"
+
+
+def get_allowed_repository_ids(
+    user: AuthenticatedUser,
+    config: AppConfig,
+    repository: AbstractAuditRepository,
+) -> list[str] | None:
+    """Return None for unrestricted access, or list of assigned repository IDs for scoped users."""
+    if is_global_admin(user, config, repository):
+        return None
+    memberships = repository.get_user_repository_memberships(user.username)
+    return [m.repository_id for m in memberships]
+
+
+def get_repository_role(
+    user: AuthenticatedUser,
+    repo_id: str,
+    config: AppConfig,
+    repository: AbstractAuditRepository,
+) -> str | None:
+    """Return user's effective role on repo_id ('admin'|'maintainer'|'operator'|'viewer') or None."""
+    if is_global_admin(user, config, repository):
+        return "admin"
+    for item in repository.get_user_repository_memberships(user.username):
+        if item.repository_id == repo_id:
+            return item.role if item.role in REPO_ROLE_RANK else "operator"
+    return None
+
+
+def has_repository_role(
+    user: AuthenticatedUser,
+    repo_id: str,
+    min_role: str,
+    config: AppConfig,
+    repository: AbstractAuditRepository,
+) -> bool:
+    """Check whether user satisfies min_role on repo_id."""
+    effective = get_repository_role(user, repo_id, config, repository)
+    if not effective:
+        return False
+    return REPO_ROLE_RANK.get(effective, 0) >= REPO_ROLE_RANK.get(min_role, 1)
+
+
+def can_access_execution(
+    user: AuthenticatedUser,
+    execution_repo_id: str,
+    config: AppConfig,
+    repository: AbstractAuditRepository,
+) -> bool:
+    """Return True if user is permitted to inspect an execution record."""
+    allowed = get_allowed_repository_ids(user, config, repository)
+    if allowed is None:
+        return True
+    if not execution_repo_id:
+        return False
+    return execution_repo_id in allowed
+

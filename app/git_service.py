@@ -12,15 +12,16 @@ import tempfile
 import time
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Callable
-from urllib.parse import urlparse
+from typing import Any, Callable
+from urllib.parse import unquote, urlparse
 
-from app.config import AppConfig
+from app.config import AppConfig, apply_repository_config
 from app.logging_config import get_logger
-from app.models import ChangeType, GitLabContext
+from app.models import ChangeType, GitLabContext, ManagedRepository
 
 SAFE_REF_PATTERN = re.compile(r"^[A-Za-z0-9._/\-]+$")
 SCP_SSH_PATTERN = re.compile(r"^([A-Za-z0-9._-]+)@([A-Za-z0-9._-]+):([A-Za-z0-9._/\-~]+)(?:\.git)?$")
+MAX_FILE_PREVIEW_BYTES = 512 * 1024
 
 
 @dataclass(slots=True)
@@ -49,9 +50,9 @@ def validate_repository_url(repo_url: str, config: AppConfig) -> str:
     if not cleaned or cleaned.startswith("-"):
         raise ValueError("Repository URL is missing or invalid.")
 
-    # Local repository path allowed only when local simulator is enabled and URL is file:// or existing path
+    # Local repository path allowed when local hooks or local simulator is enabled
     if cleaned.startswith("file://") or cleaned.startswith("/"):
-        if not config.webhook.enable_local_simulator:
+        if not (config.webhook.enable_local_simulator or config.webhook.listen_local_hooks):
             raise ValueError("Local repository paths are disabled by configuration.")
         return cleaned
 
@@ -412,3 +413,459 @@ def _handle_remove_readonly(func: Callable[[str], None], path: str, _exc_info: o
         func(path)
     except OSError:
         pass
+
+
+def validate_repo_subpath(subpath: str) -> str:
+    """Validate and normalize a repository-relative POSIX path, rejecting traversal attempts."""
+    raw = (subpath or "").strip()
+    if not raw:
+        return ""
+    if "\x00" in raw or "\\" in raw:
+        raise ValueError("Invalid characters in repository path.")
+    cleaned = raw.strip("/")
+    if not cleaned:
+        return ""
+    segments = cleaned.split("/")
+    for seg in segments:
+        if not seg or seg in {".", ".."}:
+            raise ValueError("Path traversal segments are not allowed.")
+    return "/".join(segments)
+
+
+def _detect_highlight_language(filename: str) -> str:
+    lower = filename.lower()
+    if lower in {"dockerfile", "containerfile"} or lower.startswith("dockerfile."):
+        return "dockerfile"
+    if lower in {"makefile", "gnumakefile"}:
+        return "makefile"
+    ext = Path(lower).suffix
+    mapping = {
+        ".yml": "yaml",
+        ".yaml": "yaml",
+        ".py": "python",
+        ".js": "javascript",
+        ".mjs": "javascript",
+        ".cjs": "javascript",
+        ".ts": "typescript",
+        ".tsx": "typescript",
+        ".jsx": "javascript",
+        ".json": "json",
+        ".sh": "bash",
+        ".bash": "bash",
+        ".zsh": "bash",
+        ".md": "markdown",
+        ".markdown": "markdown",
+        ".html": "xml",
+        ".htm": "xml",
+        ".xml": "xml",
+        ".svg": "xml",
+        ".css": "css",
+        ".scss": "scss",
+        ".sql": "sql",
+        ".toml": "ini",
+        ".ini": "ini",
+        ".cfg": "ini",
+        ".conf": "ini",
+        ".env": "bash",
+        ".go": "go",
+        ".rs": "rust",
+        ".java": "java",
+        ".rb": "ruby",
+        ".php": "php",
+        ".c": "c",
+        ".h": "c",
+        ".cpp": "cpp",
+        ".hpp": "cpp",
+        ".cs": "csharp",
+        ".tf": "hcl",
+    }
+    return mapping.get(ext, "plaintext")
+
+
+def _format_file_size(num: int | None) -> str:
+    if num is None or num < 0:
+        return "—"
+    if num < 1024:
+        return f"{num} B"
+    if num < 1024 * 1024:
+        return f"{num / 1024:.1f} KB"
+    return f"{num / (1024 * 1024):.2f} MB"
+
+
+def resolve_repository_git_dir(
+    repo: ManagedRepository,
+    config: AppConfig,
+    force_refresh: bool = False,
+) -> Path:
+    """Resolve a local git repository path or maintain a bare mirror for browsing remote repos."""
+    effective_config = apply_repository_config(config, repo)
+    validated_url = validate_repository_url(repo.git_url, effective_config)
+
+    if validated_url.startswith("file://") or validated_url.startswith("/"):
+        local_raw = unquote(urlparse(validated_url).path) if validated_url.startswith("file://") else validated_url
+        local_path = Path(local_raw).resolve()
+        if not local_path.exists():
+            raise ValueError(f"Local repository path '{local_path}' does not exist.")
+        if (local_path / "HEAD").is_file() and (local_path / "objects").is_dir():
+            return local_path
+        if (local_path / ".git").exists():
+            return local_path / ".git"
+        raise ValueError(f"Directory '{local_path}' is not a valid Git repository.")
+
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", repo.id):
+        raise ValueError("Invalid repository identifier.")
+
+    mirrors_root = (config.resolve_path(config.database.allowed_dir) / "repo_mirrors").resolve()
+    mirrors_root.mkdir(parents=True, exist_ok=True)
+    mirror_dir = (mirrors_root / f"{repo.id}.git").resolve()
+    if not mirror_dir.is_relative_to(mirrors_root):
+        raise ValueError("Repository mirror path escaped allowed directory.")
+
+    env = os.environ.copy()
+    env["GIT_TERMINAL_PROMPT"] = "0"
+    env["GIT_SSH_COMMAND"] = build_git_ssh_command(effective_config)
+
+    if not (mirror_dir / "HEAD").is_file():
+        if mirror_dir.exists():
+            shutil.rmtree(mirror_dir, onerror=_handle_remove_readonly)
+        proc = subprocess.run(
+            ["git", "clone", "--mirror", validated_url, str(mirror_dir)],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=effective_config.ssh.clone_timeout_seconds,
+            check=False,
+        )
+        if proc.returncode != 0:
+            if mirror_dir.exists():
+                shutil.rmtree(mirror_dir, onerror=_handle_remove_readonly)
+            err = proc.stderr.strip() or proc.stdout.strip() or "git clone --mirror failed"
+            raise RuntimeError(f"Unable to sync repository mirror: {err}")
+    elif force_refresh:
+        proc = subprocess.run(
+            ["git", "--git-dir", str(mirror_dir), "remote", "update", "--prune"],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=effective_config.ssh.clone_timeout_seconds,
+            check=False,
+        )
+        if proc.returncode != 0:
+            err = proc.stderr.strip() or proc.stdout.strip() or "git remote update failed"
+            raise RuntimeError(f"Unable to refresh repository mirror: {err}")
+
+    return mirror_dir
+
+
+def remove_repository_mirror(repo_id: str, config: AppConfig) -> None:
+    """Clean up cached bare mirror directory when a managed repository is deleted."""
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", repo_id or ""):
+        return
+    mirrors_root = (config.resolve_path(config.database.allowed_dir) / "repo_mirrors").resolve()
+    mirror_dir = (mirrors_root / f"{repo_id}.git").resolve()
+    if mirror_dir.is_relative_to(mirrors_root) and mirror_dir.exists():
+        shutil.rmtree(mirror_dir, onerror=_handle_remove_readonly)
+
+
+def _list_refs_for_git_dir(git_dir: Path) -> tuple[list[dict[str, str]], list[dict[str, str]]]:
+    proc = subprocess.run(
+        [
+            "git",
+            "--git-dir",
+            str(git_dir),
+            "for-each-ref",
+            "--sort=-committerdate",
+            "--format=%(refname:short)\t%(refname)\t%(objectname:short)\t%(committerdate:iso8601)",
+            "refs/heads",
+            "refs/tags",
+        ],
+        capture_output=True,
+        text=True,
+        timeout=15,
+        check=False,
+    )
+    branches: list[dict[str, str]] = []
+    tags: list[dict[str, str]] = []
+    if proc.returncode != 0:
+        return branches, tags
+
+    for line in proc.stdout.splitlines():
+        parts = line.split("\t")
+        if len(parts) < 4:
+            continue
+        item = {
+            "name": parts[0],
+            "full_ref": parts[1],
+            "sha": parts[2],
+            "date": parts[3],
+        }
+        if parts[1].startswith("refs/heads/"):
+            branches.append(item)
+        elif parts[1].startswith("refs/tags/"):
+            tags.append(item)
+    return branches, tags
+
+
+def _resolve_active_ref(
+    git_dir: Path,
+    requested_ref: str,
+    default_branch: str,
+    branches: list[dict[str, str]],
+    tags: list[dict[str, str]],
+) -> str:
+    cleaned = _validate_git_ref(requested_ref) if requested_ref.strip() else ""
+    candidates = [cleaned] if cleaned else []
+    if default_branch.strip():
+        candidates.append(_validate_git_ref(default_branch))
+    if branches:
+        candidates.append(branches[0]["name"])
+    if tags:
+        candidates.append(tags[0]["name"])
+    candidates.append("HEAD")
+
+    for cand in candidates:
+        if not cand:
+            continue
+        proc = subprocess.run(
+            ["git", "--git-dir", str(git_dir), "rev-parse", "--verify", "--quiet", f"{cand}^{{commit}}"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if proc.returncode == 0:
+            return cand
+    raise ValueError(f"Git reference '{requested_ref or default_branch or 'HEAD'}' could not be resolved.")
+
+
+def browse_repository(
+    repo: ManagedRepository,
+    config: AppConfig,
+    ref: str = "",
+    subpath: str = "",
+    force_refresh: bool = False,
+) -> dict[str, Any]:
+    """Browse directories, branches/tags, and syntax-highlightable file contents of a repository."""
+    effective_config = apply_repository_config(config, repo)
+    clean_path = validate_repo_subpath(subpath)
+    git_dir = resolve_repository_git_dir(repo, config, force_refresh=force_refresh)
+
+    branches, tags = _list_refs_for_git_dir(git_dir)
+    active_ref = _resolve_active_ref(git_dir, ref, repo.default_branch, branches, tags)
+
+    commit_info: dict[str, str] = {"sha": "", "short_sha": "", "subject": "", "author": "", "date": ""}
+    log_args = [
+        "git",
+        "--git-dir",
+        str(git_dir),
+        "log",
+        "-1",
+        "--format=%H\t%h\t%s\t%an\t%cI",
+        active_ref,
+    ]
+    if clean_path:
+        log_args.extend(["--", clean_path])
+    log_proc = subprocess.run(log_args, capture_output=True, text=True, timeout=15, check=False)
+    if log_proc.returncode == 0 and log_proc.stdout.strip():
+        parts = log_proc.stdout.strip().split("\t")
+        if len(parts) >= 5:
+            commit_info = {
+                "sha": parts[0],
+                "short_sha": parts[1],
+                "subject": parts[2],
+                "author": parts[3],
+                "date": parts[4],
+            }
+
+    path_breadcrumbs: list[dict[str, str]] = []
+    if clean_path:
+        acc: list[str] = []
+        for seg in clean_path.split("/"):
+            acc.append(seg)
+            path_breadcrumbs.append({"name": seg, "path": "/".join(acc)})
+
+    ci_filenames = {effective_config.pipeline.repo_config_filename} | set(
+        effective_config.pipeline.fallback_config_filenames
+    )
+
+    obj_kind = "tree"
+    if clean_path:
+        type_proc = subprocess.run(
+            ["git", "--git-dir", str(git_dir), "cat-file", "-t", f"{active_ref}:{clean_path}"],
+            capture_output=True,
+            text=True,
+            timeout=10,
+            check=False,
+        )
+        if type_proc.returncode != 0:
+            raise FileNotFoundError(f"Path '{clean_path}' not found at ref '{active_ref}'.")
+        obj_kind = type_proc.stdout.strip()
+
+    if obj_kind == "blob":
+        file_data = _read_blob_preview(git_dir, active_ref, clean_path, ci_filenames)
+        return {
+            "branches": branches,
+            "tags": tags,
+            "active_ref": active_ref,
+            "active_commit": commit_info,
+            "subpath": clean_path,
+            "breadcrumbs": path_breadcrumbs,
+            "kind": "blob",
+            "entries": [],
+            "file": file_data,
+            "readme": None,
+        }
+
+    # Directory listing via ls-tree
+    ls_cmd = ["git", "--git-dir", str(git_dir), "ls-tree", "-l", "-z", active_ref]
+    if clean_path:
+        ls_cmd.extend(["--", f"{clean_path}/"])
+
+    ls_proc = subprocess.run(ls_cmd, capture_output=True, timeout=15, check=False)
+    if ls_proc.returncode != 0:
+        err = ls_proc.stderr.decode("utf-8", errors="replace").strip()
+        raise RuntimeError(f"Failed to list repository tree: {err}")
+
+    entries: list[dict[str, Any]] = []
+    readme_entry_path = ""
+    raw_chunks = ls_proc.stdout.split(b"\x00")
+    for chunk in raw_chunks:
+        if not chunk:
+            continue
+        decoded = chunk.decode("utf-8", errors="replace")
+        if "\t" not in decoded:
+            continue
+        meta_part, entry_path = decoded.split("\t", 1)
+        meta_fields = meta_part.split()
+        if len(meta_fields) < 4:
+            continue
+        mode, obj_type, _oid, raw_size = meta_fields[0], meta_fields[1], meta_fields[2], meta_fields[3]
+        entry_name = entry_path.rsplit("/", 1)[-1]
+        size_val: int | None = int(raw_size) if raw_size.isdigit() else None
+        is_ci = obj_type == "blob" and entry_name in ci_filenames
+        if obj_type == "blob" and entry_name.lower() in {"readme.md", "readme.txt", "readme"} and not readme_entry_path:
+            readme_entry_path = entry_path
+        entries.append(
+            {
+                "name": entry_name,
+                "path": entry_path,
+                "type": obj_type,
+                "mode": mode,
+                "size": size_val,
+                "size_human": _format_file_size(size_val) if obj_type == "blob" else "—",
+                "is_ci_config": is_ci,
+            }
+        )
+
+    entries.sort(key=lambda item: (0 if item["type"] == "tree" else 1, item["name"].lower()))
+
+    readme_preview: dict[str, Any] | None = None
+    if readme_entry_path:
+        try:
+            readme_preview = _read_blob_preview(git_dir, active_ref, readme_entry_path, ci_filenames)
+        except Exception:
+            readme_preview = None
+
+    return {
+        "branches": branches,
+        "tags": tags,
+        "active_ref": active_ref,
+        "active_commit": commit_info,
+        "subpath": clean_path,
+        "breadcrumbs": path_breadcrumbs,
+        "kind": "tree",
+        "entries": entries,
+        "file": None,
+        "readme": readme_preview,
+    }
+
+
+def _read_blob_preview(
+    git_dir: Path,
+    active_ref: str,
+    clean_path: str,
+    ci_filenames: set[str],
+) -> dict[str, Any]:
+    size_proc = subprocess.run(
+        ["git", "--git-dir", str(git_dir), "cat-file", "-s", f"{active_ref}:{clean_path}"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    total_size = int(size_proc.stdout.strip()) if size_proc.returncode == 0 and size_proc.stdout.strip().isdigit() else 0
+
+    blob_proc = subprocess.run(
+        ["git", "--git-dir", str(git_dir), "cat-file", "blob", f"{active_ref}:{clean_path}"],
+        capture_output=True,
+        timeout=15,
+        check=False,
+    )
+    if blob_proc.returncode != 0:
+        raise FileNotFoundError(f"Unable to read file '{clean_path}'.")
+
+    raw_bytes = blob_proc.stdout
+    truncated = len(raw_bytes) > MAX_FILE_PREVIEW_BYTES
+    sample = raw_bytes[:MAX_FILE_PREVIEW_BYTES]
+    is_binary = b"\x00" in sample[:8192]
+    text_content = ""
+    if not is_binary:
+        try:
+            text_content = sample.decode("utf-8")
+        except UnicodeDecodeError:
+            try:
+                text_content = sample.decode("latin-1")
+            except UnicodeDecodeError:
+                is_binary = True
+
+    filename = clean_path.rsplit("/", 1)[-1]
+    return {
+        "name": filename,
+        "path": clean_path,
+        "size": total_size or len(raw_bytes),
+        "size_human": _format_file_size(total_size or len(raw_bytes)),
+        "is_binary": is_binary,
+        "truncated": truncated,
+        "language": _detect_highlight_language(filename),
+        "content": text_content,
+        "line_count": (text_content.count("\n") + 1) if text_content else 0,
+        "is_ci_config": filename in ci_filenames,
+    }
+
+
+def read_repository_raw_file(
+    repo: ManagedRepository,
+    config: AppConfig,
+    ref: str,
+    subpath: str,
+) -> tuple[bytes, str]:
+    """Read raw file bytes safely from a managed repository for download."""
+    clean_path = validate_repo_subpath(subpath)
+    if not clean_path:
+        raise ValueError("File path is required.")
+    git_dir = resolve_repository_git_dir(repo, config, force_refresh=False)
+    branches, tags = _list_refs_for_git_dir(git_dir)
+    active_ref = _resolve_active_ref(git_dir, ref, repo.default_branch, branches, tags)
+
+    type_proc = subprocess.run(
+        ["git", "--git-dir", str(git_dir), "cat-file", "-t", f"{active_ref}:{clean_path}"],
+        capture_output=True,
+        text=True,
+        timeout=10,
+        check=False,
+    )
+    if type_proc.returncode != 0 or type_proc.stdout.strip() != "blob":
+        raise FileNotFoundError(f"File '{clean_path}' not found at ref '{active_ref}'.")
+
+    proc = subprocess.run(
+        ["git", "--git-dir", str(git_dir), "cat-file", "blob", f"{active_ref}:{clean_path}"],
+        capture_output=True,
+        timeout=20,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise FileNotFoundError(f"Unable to read file '{clean_path}'.")
+
+    filename = clean_path.rsplit("/", 1)[-1]
+    return proc.stdout, filename
+

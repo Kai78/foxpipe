@@ -268,12 +268,14 @@
                     <th class="py-2.5 pr-4">Username</th>
                     <th class="py-2.5 px-4">User Details</th>
                     <th class="py-2.5 px-4">Role</th>
+                    <th class="py-2.5 px-4">Assigned Repositories</th>
                     <th class="py-2.5 px-4">Status</th>
                     <th class="py-2.5 pl-4 text-right">Actions</th>
                   </tr>
                 </thead>
                 <tbody class="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
                   {% for u in local_users %}
+                    {% set u_repos = user_repo_map.get(u.username | lower, []) if user_repo_map is defined else [] %}
                     <tr>
                       <td class="py-3 pr-4 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
                         {{ u.username }}
@@ -288,6 +290,21 @@
                         {% endif %}
                       </td>
                       <td class="py-3 px-4 font-mono text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap">{{ u.role }}</td>
+                      <td class="py-3 px-4 text-xs">
+                        {% if u.role == 'admin' %}
+                          <span class="text-slate-500 dark:text-slate-400">All repositories (admin)</span>
+                        {% elif u_repos %}
+                          <div class="flex flex-wrap gap-x-2 gap-y-1">
+                            {% for rp in u_repos %}
+                              <a href="/repositories/{{ rp.repo_id }}?tab=users" class="font-mono text-blue-700 dark:text-blue-400 hover:underline">
+                                {{ rp.repo_name }} ({{ rp.role }})
+                              </a>
+                            {% endfor %}
+                          </div>
+                        {% else %}
+                          <span class="text-slate-400 dark:text-slate-500">None assigned</span>
+                        {% endif %}
+                      </td>
                       <td class="py-3 px-4 whitespace-nowrap text-xs">
                         {% if u.is_active %}
                           <span class="font-medium text-emerald-700 dark:text-emerald-400">Active</span>
@@ -299,7 +316,14 @@
                         <div class="inline-flex items-center gap-2">
                           <button
                             type="button"
-                            onclick="togglePasswordResetRow('pw-reset-{{ loop.index }}')"
+                            onclick="toggleUserEditRow('user-edit-{{ loop.index }}', 'pw-reset-{{ loop.index }}')"
+                            class="px-2.5 py-1 text-xs font-medium text-blue-700 dark:text-blue-300 bg-white dark:bg-slate-800 border border-blue-200 dark:border-blue-900 hover:bg-blue-50 dark:hover:bg-blue-950/60 rounded-md transition-colors"
+                          >
+                            Edit
+                          </button>
+                          <button
+                            type="button"
+                            onclick="togglePasswordResetRow('pw-reset-{{ loop.index }}', 'user-edit-{{ loop.index }}')"
                             class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors"
                           >
                             Reset Password
@@ -325,8 +349,104 @@
                         </div>
                       </td>
                     </tr>
+                    <tr id="user-edit-{{ loop.index }}" class="hidden bg-slate-50/70 dark:bg-slate-950/60">
+                      <td colspan="6" class="py-4 px-4">
+                        <form method="post" action="/config/security/users/{{ u.username | urlencode }}/edit" class="space-y-3">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                          <div class="text-xs font-semibold text-slate-800 dark:text-slate-200">
+                            Edit Local User <code class="font-mono text-slate-600 dark:text-slate-400">{{ u.username }}</code>
+                          </div>
+                          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+                            <div>
+                              <label for="edit_display_{{ loop.index }}" class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">Display Name</label>
+                              <input
+                                id="edit_display_{{ loop.index }}"
+                                name="display_name"
+                                type="text"
+                                value="{{ u.display_name }}"
+                                class="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                              />
+                            </div>
+                            <div>
+                              <label for="edit_email_{{ loop.index }}" class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">Email</label>
+                              <input
+                                id="edit_email_{{ loop.index }}"
+                                name="email"
+                                type="email"
+                                value="{{ u.email }}"
+                                placeholder="user@example.com"
+                                class="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                              />
+                            </div>
+                            <div class="grid grid-cols-2 gap-2">
+                              <div>
+                                <label for="edit_role_{{ loop.index }}" class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">Role</label>
+                                <select
+                                  id="edit_role_{{ loop.index }}"
+                                  name="role"
+                                  class="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
+                                >
+                                  <option value="operator" {% if u.role == 'operator' %}selected{% endif %}>operator</option>
+                                  <option value="admin" {% if u.role == 'admin' %}selected{% endif %}>admin</option>
+                                </select>
+                              </div>
+                              <div>
+                                <label for="edit_active_{{ loop.index }}" class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">Status</label>
+                                <select
+                                  id="edit_active_{{ loop.index }}"
+                                  name="is_active"
+                                  class="w-full px-2.5 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
+                                >
+                                  <option value="1" {% if u.is_active %}selected{% endif %}>Active</option>
+                                  <option value="0" {% if not u.is_active %}selected{% endif %}>Disabled</option>
+                                </select>
+                              </div>
+                            </div>
+                            <div>
+                              <label for="edit_new_pw_{{ loop.index }}" class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">New Password (optional)</label>
+                              <input
+                                id="edit_new_pw_{{ loop.index }}"
+                                name="new_password"
+                                type="password"
+                                minlength="8"
+                                placeholder="Leave blank to keep"
+                                autocomplete="new-password"
+                                class="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
+                              />
+                            </div>
+                            <div>
+                              <label for="edit_confirm_pw_{{ loop.index }}" class="block text-[11px] font-medium text-slate-600 dark:text-slate-400 mb-1">Confirm Password</label>
+                              <input
+                                id="edit_confirm_pw_{{ loop.index }}"
+                                name="confirm_password"
+                                type="password"
+                                minlength="8"
+                                placeholder="Confirm new password"
+                                autocomplete="new-password"
+                                class="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
+                              />
+                            </div>
+                            <div class="flex items-end gap-2">
+                              <button
+                                type="submit"
+                                class="px-3.5 py-1.5 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap"
+                              >
+                                Save Changes
+                              </button>
+                              <button
+                                type="button"
+                                onclick="toggleUserEditRow('user-edit-{{ loop.index }}')"
+                                class="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap"
+                              >
+                                Cancel
+                              </button>
+                            </div>
+                          </div>
+                        </form>
+                      </td>
+                    </tr>
                     <tr id="pw-reset-{{ loop.index }}" class="hidden bg-slate-50/70 dark:bg-slate-950/60">
-                      <td colspan="5" class="py-3 px-4">
+                      <td colspan="6" class="py-3 px-4">
                         <form method="post" action="/config/security/users/{{ u.username | urlencode }}/password" class="flex flex-wrap items-center gap-3">
                           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                           <span class="text-xs font-medium text-slate-700 dark:text-slate-300">New password for <code class="font-mono">{{ u.username }}</code>:</span>
@@ -548,10 +668,61 @@
       <!-- SECTION: WEBHOOK & EVENTS -->
       <div data-config-section="webhook" class="config-section-panel space-y-6">
         <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
-          <div class="pb-4 border-b border-slate-200 dark:border-slate-800">
-            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Webhook &amp; Allowed GitLab Events</h2>
-            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Configure the GitLab secret token, allowed webhook events, and permitted repository hostnames.
+          <div class="pb-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Webhooks, Local Hooks &amp; Allowed Events</h2>
+              <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Choose whether foxpipe listens on inbound HTTP GitLab webhooks, local Git hooks, both, or neither, and configure token/event verification.
+              </p>
+            </div>
+            <span id="global-listener-badge" class="font-mono text-xs font-medium text-slate-700 dark:text-slate-300">
+              Mode: {{ listener_label }}
+            </span>
+          </div>
+
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 space-y-4">
+            <div class="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+              <div>
+                <label for="listener_mode" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                  Active Trigger Listener Mode
+                </label>
+                <input type="hidden" name="webhook_listener_form_present" form="general-config-form" value="1" />
+                <select
+                  id="listener_mode"
+                  name="listener_mode"
+                  form="general-config-form"
+                  onchange="syncListenerModePreview()"
+                  class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                >
+                  <option value="both" {% if listener_mode == 'both' %}selected{% endif %}>Webhooks + Local Hooks (Both)</option>
+                  <option value="webhooks" {% if listener_mode == 'webhooks' %}selected{% endif %}>HTTP Webhooks Only</option>
+                  <option value="local_hooks" {% if listener_mode == 'local_hooks' %}selected{% endif %}>Local Git Hooks Only</option>
+                  <option value="disabled" {% if listener_mode == 'disabled' %}selected{% endif %}>Disabled (Pause Both Listeners)</option>
+                </select>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+                <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-medium text-slate-700 dark:text-slate-300">HTTP Webhooks</span>
+                    <span id="listener-wh-status" class="font-mono font-semibold {% if config.webhook.listen_webhooks %}text-emerald-700 dark:text-emerald-400{% else %}text-slate-400 dark:text-slate-500{% endif %}">
+                      {{ 'Active' if config.webhook.listen_webhooks else 'Off' }}
+                    </span>
+                  </div>
+                  <div class="mt-1 font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate">POST /webhook/gitlab</div>
+                </div>
+                <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-medium text-slate-700 dark:text-slate-300">Local Hooks</span>
+                    <span id="listener-lh-status" class="font-mono font-semibold {% if config.webhook.listen_local_hooks %}text-emerald-700 dark:text-emerald-400{% else %}text-slate-400 dark:text-slate-500{% endif %}">
+                      {{ 'Active' if config.webhook.listen_local_hooks else 'Off' }}
+                    </span>
+                  </div>
+                  <div class="mt-1 font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate">POST /hooks/local</div>
+                </div>
+              </div>
+            </div>
+            <p class="text-xs text-slate-500 dark:text-slate-400">
+              Individual repositories can also override this setting in <span class="font-medium text-slate-700 dark:text-slate-300">Repositories &rarr; Webhooks &amp; Debugger</span>.
             </p>
           </div>
 
@@ -843,7 +1014,49 @@
                 class="w-full px-3 py-2 text-sm font-mono tabular-nums bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
               />
             </div>
+
+            <div>
+              <label for="pipeline_executor" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">gitlab-ci-local Executor</label>
+              <select
+                id="pipeline_executor"
+                name="pipeline_executor"
+                form="general-config-form"
+                class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+              >
+                <option value="shell" {% if config.pipeline.executor == 'shell' %}selected{% endif %}>Shell (--force-shell-executor)</option>
+                <option value="auto" {% if config.pipeline.executor == 'auto' %}selected{% endif %}>Auto (Docker if present, else Shell)</option>
+                <option value="docker" {% if config.pipeline.executor == 'docker' %}selected{% endif %}>Container (Docker / Podman)</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="gitlab_ci_local_bin" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">gitlab-ci-local Binary (Optional)</label>
+              <input
+                id="gitlab_ci_local_bin"
+                name="gitlab_ci_local_bin"
+                form="general-config-form"
+                type="text"
+                placeholder="Auto-detect (node_modules / PATH)"
+                value="{{ config.pipeline.gitlab_ci_local_bin }}"
+                class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+              />
+            </div>
+
+            <div>
+              <label for="subdir_cwd_mode" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Subdirectory Working Dir</label>
+              <select
+                id="subdir_cwd_mode"
+                name="subdir_cwd_mode"
+                form="general-config-form"
+                class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+              >
+                <option value="repo_root" {% if config.pipeline.subdir_cwd_mode == 'repo_root' %}selected{% endif %}>Repository Root (GitLab Standard)</option>
+                <option value="file_dir" {% if config.pipeline.subdir_cwd_mode == 'file_dir' %}selected{% endif %}>Config File Directory</option>
+              </select>
+            </div>
           </div>
+
+          <input type="hidden" name="pipeline_form_present" value="1" form="general-config-form" />
 
           <div>
             <label for="default_scripts_lines" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
@@ -859,15 +1072,32 @@
           </div>
 
           <div class="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-200 dark:border-slate-800">
-            <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-              <input type="checkbox" name="secure_cleanup" form="general-config-form" class="rounded border-slate-300 dark:border-slate-700 dark:bg-slate-950" {% if config.pipeline.secure_cleanup %}checked{% endif %} />
-              <span>Secure workspace cleanup after execution</span>
-            </label>
+            <div class="flex flex-wrap items-center gap-x-6 gap-y-2.5">
+              <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                <input type="checkbox" name="secure_cleanup" form="general-config-form" class="rounded border-slate-300 dark:border-slate-700 dark:bg-slate-950" {% if config.pipeline.secure_cleanup %}checked{% endif %} />
+                <span>Secure workspace cleanup after execution</span>
+              </label>
+
+              <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                <input type="checkbox" name="shell_isolation" form="general-config-form" class="rounded border-slate-300 dark:border-slate-700 dark:bg-slate-950" {% if config.pipeline.shell_isolation %}checked{% endif %} />
+                <span>gitlab-ci-local shell isolation (<code class="font-mono text-xs">--shell-isolation</code>)</span>
+              </label>
+
+              <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                <input type="checkbox" name="discover_subdirectories" form="general-config-form" class="rounded border-slate-300 dark:border-slate-700 dark:bg-slate-950" {% if config.pipeline.discover_subdirectories %}checked{% endif %} />
+                <span>Scan subdirectories for multiple <code class="font-mono text-xs">.gitlab-ci.yml</code> files</span>
+              </label>
+
+              <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+                <input type="checkbox" name="only_changed_directories" form="general-config-form" class="rounded border-slate-300 dark:border-slate-700 dark:bg-slate-950" {% if config.pipeline.only_changed_directories %}checked{% endif %} />
+                <span>Run only CI directories matching changed files</span>
+              </label>
+            </div>
 
             <button
               type="submit"
               form="general-config-form"
-              class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
+              class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               Save Pipeline Settings
             </button>
@@ -1207,7 +1437,22 @@
       }
     }
 
-    function togglePasswordResetRow(rowId) {
+    function togglePasswordResetRow(rowId, otherRowId) {
+      if (otherRowId) {
+        const other = document.getElementById(otherRowId);
+        if (other) other.classList.add("hidden");
+      }
+      const row = document.getElementById(rowId);
+      if (row) {
+        row.classList.toggle("hidden");
+      }
+    }
+
+    function toggleUserEditRow(rowId, otherRowId) {
+      if (otherRowId) {
+        const other = document.getElementById(otherRowId);
+        if (other) other.classList.add("hidden");
+      }
       const row = document.getElementById(rowId);
       if (row) {
         row.classList.toggle("hidden");
@@ -1309,9 +1554,39 @@
       }
     }
 
+    function syncListenerModePreview() {
+      const sel = document.getElementById("listener_mode");
+      const whEl = document.getElementById("listener-wh-status");
+      const lhEl = document.getElementById("listener-lh-status");
+      const badgeEl = document.getElementById("global-listener-badge");
+      if (!sel || !whEl || !lhEl) return;
+
+      const mode = sel.value || "both";
+      const whActive = mode === "both" || mode === "webhooks";
+      const lhActive = mode === "both" || mode === "local_hooks";
+      const labels = {
+        both: "Mode: Webhooks + Local Hooks",
+        webhooks: "Mode: Webhooks Only",
+        local_hooks: "Mode: Local Hooks Only",
+        disabled: "Mode: Disabled",
+      };
+      if (badgeEl) badgeEl.textContent = labels[mode] || labels.both;
+
+      whEl.textContent = whActive ? "Active" : "Off";
+      whEl.className = whActive
+        ? "font-mono font-semibold text-emerald-700 dark:text-emerald-400"
+        : "font-mono font-semibold text-slate-400 dark:text-slate-500";
+
+      lhEl.textContent = lhActive ? "Active" : "Off";
+      lhEl.className = lhActive
+        ? "font-mono font-semibold text-emerald-700 dark:text-emerald-400"
+        : "font-mono font-semibold text-slate-400 dark:text-slate-500";
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
       syncAllowedEventsUI();
       syncDatabaseVendorUI(false);
+      syncListenerModePreview();
       const initialAnchor = window.location.hash ? window.location.hash.slice(1) : "";
       selectConfigSection(activeSectionState, initialAnchor);
     });

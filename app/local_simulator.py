@@ -12,12 +12,21 @@ from app.config import PROJECT_ROOT
 
 
 def ensure_sample_bare_repository(base_dir: Path | None = None) -> dict[str, Any]:
-    """Create or refresh a real local bare Git repository with branches, tags, and .pipeline.yml."""
+    """Create or refresh a real local bare Git repository with branches, tags, and .gitlab-ci.yml."""
     root = base_dir or (PROJECT_ROOT / "data" / "sample_repo")
     bare_repo = root / "demo-service.git"
     if bare_repo.exists() and (bare_repo / "HEAD").exists():
-        # Read existing commits/refs so webhook payload matches real Git SHAs
-        return _inspect_sample_repo(bare_repo)
+        has_gitlab_ci = (
+            subprocess.run(
+                ["git", "--git-dir", str(bare_repo), "cat-file", "-e", "refs/heads/main:.gitlab-ci.yml"],
+                capture_output=True,
+                check=False,
+            ).returncode
+            == 0
+        )
+        if has_gitlab_ci:
+            # Read existing commits/refs so webhook payload matches real Git SHAs
+            return _inspect_sample_repo(bare_repo)
 
     root.mkdir(parents=True, exist_ok=True)
     if bare_repo.exists():
@@ -32,20 +41,31 @@ def ensure_sample_bare_repository(base_dir: Path | None = None) -> dict[str, Any
         subprocess.run(["git", "-C", str(work), "config", "user.email", "elena.vance@example.com"], check=True)
         subprocess.run(["git", "-C", str(work), "checkout", "-b", "main"], check=True, capture_output=True)
 
-        (work / ".pipeline.yml").write_text(
-            """name: demo-service-pipeline
-steps:
-  - name: Verify Git Checkout & Changed Files
-    command: |
-      echo "Repository: $GITLAB_PROJECT_NAMESPACE"
-      echo "Event: $GITLAB_EVENT ($GITLAB_OBJECT_KIND)"
-      echo "Branch: $GITLAB_BRANCH | Tag: $GITLAB_TAG | SHA: $GITLAB_COMMIT_SHORT_SHA"
-      echo "Triggered by: $GITLAB_USER_NAME <$GITLAB_USER_EMAIL>"
-      echo "Changed files ($GITLAB_CHANGED_FILES_COUNT): $GITLAB_CHANGED_FILES"
-      git log -1 --stat
-  - name: Run Python Unit Check
-    command: |
-      python3 -m unittest discover -s tests -p "test_*.py"
+        (work / ".gitlab-ci.yml").write_text(
+            """stages:
+  - verify
+  - test
+
+verify_checkout:
+  stage: verify
+  script:
+    - 'echo "Repository: $GITLAB_PROJECT_NAMESPACE"'
+    - 'echo "Event: $GITLAB_EVENT ($GITLAB_OBJECT_KIND)"'
+    - 'echo "Branch: $GITLAB_BRANCH | Tag: $GITLAB_TAG | SHA: $GITLAB_COMMIT_SHORT_SHA"'
+    - 'echo "Triggered by: $GITLAB_USER_NAME <$GITLAB_USER_EMAIL>"'
+    - 'echo "Changed files ($GITLAB_CHANGED_FILES_COUNT): $GITLAB_CHANGED_FILES"'
+    - git log -1 --stat
+    - mkdir -p .ci-build && echo "verified-$GITLAB_COMMIT_SHORT_SHA" > .ci-build/manifest.txt
+  artifacts:
+    paths:
+      - .ci-build/
+
+unit_tests:
+  stage: test
+  needs: ["verify_checkout"]
+  script:
+    - cat .ci-build/manifest.txt
+    - python3 -m unittest discover -s tests -p "test_*.py"
 """,
             encoding="utf-8",
         )

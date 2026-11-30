@@ -1,0 +1,1286 @@
+{% extends "base.html" %}
+{% from "partials/repo_file_browser.html" import render_repo_file_browser %}
+
+{% block head_extra %}
+  <link rel="stylesheet" href="/static/vendor/highlight/highlight-theme.css?v=1" />
+{% endblock %}
+
+{% block header_action %}
+  <div class="flex items-center gap-2 shrink-0">
+    {% if can_trigger_run %}
+      <form method="post" action="/repositories/{{ repo.id }}/trigger" class="inline-flex items-center gap-1.5">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="event_type" value="push" />
+        <input type="hidden" name="ref" value="{{ tree_data.active_ref if tree_data else repo.default_branch }}" />
+        <button
+          type="submit"
+          class="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
+        >
+          <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z" />
+          </svg>
+          <span>Trigger Run</span>
+        </button>
+      </form>
+    {% endif %}
+    <a
+      href="/repositories"
+      class="px-3.5 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+    >
+      All Repositories
+    </a>
+  </div>
+{% endblock %}
+
+{% block content %}
+  {% if notice %}
+    <div class="mb-5 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 rounded-xl px-4 py-3 text-sm text-emerald-800 dark:text-emerald-200">
+      {{ notice }}
+    </div>
+  {% endif %}
+  {% if error %}
+    <div class="mb-5 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-xl px-4 py-3 text-sm text-rose-800 dark:text-rose-200">
+      {{ error }}
+    </div>
+  {% endif %}
+
+  <!-- Repository Identity Header -->
+  <div class="mb-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+    <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
+      <div class="min-w-0">
+        <div class="flex flex-wrap items-center gap-2.5">
+          <h1 class="font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
+            {{ repo.name }}
+          </h1>
+          <span class="inline-flex items-center gap-1.5 text-xs font-medium {% if repo.is_active %}text-emerald-700 dark:text-emerald-400{% else %}text-slate-400 dark:text-slate-500{% endif %}">
+            <span class="w-2 h-2 rounded-xs {% if repo.is_active %}bg-emerald-500{% else %}bg-slate-400{% endif %}" aria-hidden="true"></span>
+            <span>{{ 'Active' if repo.is_active else 'Disabled' }}</span>
+          </span>
+          {% if repo.is_default %}
+            <span class="font-mono text-xs font-semibold text-blue-700 dark:text-blue-400">· Default</span>
+          {% endif %}
+          <span class="font-mono text-xs text-slate-500 dark:text-slate-400">· role: {{ repo_role }}</span>
+          {% if is_global_admin and repo.is_active %}
+            <form method="post" action="/repositories/{{ repo.id }}/default" class="inline-block">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="action" value="{{ 'clear' if repo.is_default else 'set' }}" />
+              <input type="hidden" name="return_to" value="detail" />
+              <input type="hidden" name="tab" value="{{ active_tab }}" />
+              <button
+                type="submit"
+                class="px-2 py-0.5 text-xs font-medium {% if repo.is_default %}text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/60{% else %}text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700{% endif %} rounded transition-colors whitespace-nowrap"
+              >
+                {{ 'Unset Default' if repo.is_default else 'Set as Default' }}
+              </button>
+            </form>
+          {% endif %}
+        </div>
+
+        <div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-slate-500 dark:text-slate-400">
+          <span>{{ repo.namespace }}</span>
+          <span class="truncate max-w-md" title="{{ repo.git_url }}">{{ repo.git_url }}</span>
+          <span>branch: {{ repo.default_branch }}</span>
+        </div>
+
+        {% if repo.description %}
+          <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">{{ repo.description }}</p>
+        {% endif %}
+      </div>
+
+      <div class="flex flex-col sm:items-end gap-1.5 shrink-0 text-xs font-mono">
+        <div class="flex items-center gap-2 text-slate-500 dark:text-slate-400">
+          <span>Listener:</span>
+          <span class="font-semibold text-slate-800 dark:text-slate-200">{{ effective_listener_label }}</span>
+        </div>
+        {% set primary_endpoint_url = repo_local_hook_url if effective_listener_mode == 'local_hooks' else repo_webhook_url %}
+        <div class="flex items-center gap-2">
+          <code class="px-2.5 py-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-slate-800 dark:text-slate-200 max-w-xs sm:max-w-sm truncate">
+            {{ primary_endpoint_url }}
+          </code>
+          <button
+            type="button"
+            onclick="copyTextValue({{ primary_endpoint_url | tojson }}, this)"
+            class="px-2.5 py-1 font-sans text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap"
+          >
+            Copy URL
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Workspace Tabs -->
+    <nav class="mt-5 pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center gap-1 overflow-x-auto" aria-label="Repository sections">
+      {% set repo_tabs = [
+        ('files', 'Files & Directories', ''),
+        ('executions', 'Executions', summary_stats.total),
+        ('statistics', 'Statistics', ''),
+        ('webhooks', 'Webhooks & Debugger', ''),
+        ('users', 'Users & Access', enriched_repo_users | length),
+        ('config', 'Configuration', ''),
+      ] %}
+      {% for key, label, count_val in repo_tabs %}
+        <a
+          href="/repositories/{{ repo.id }}?tab={{ key }}"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 {% if active_tab == key %}bg-slate-900 dark:bg-blue-600 text-white{% else %}text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800{% endif %}"
+        >
+          <span>{{ label }}</span>
+          {% if count_val != '' %}
+            <span class="font-mono tabular-nums opacity-75">({{ count_val }})</span>
+          {% endif %}
+        </a>
+      {% endfor %}
+    </nav>
+  </div>
+
+  <!-- TAB: FILES & DIRECTORIES -->
+  {% if active_tab == 'files' %}
+    {{ render_repo_file_browser(
+      browser_id="workspace-repo-browser",
+      repo=repo,
+      tree_data=tree_data,
+      browse_error=browse_error,
+      managed_repos=[],
+      show_repo_switcher=false,
+      autoload_repos=false,
+      sync_history=true,
+      can_operate=can_operate,
+      csrf_token=csrf_token
+    ) }}
+
+  <!-- TAB: EXECUTIONS -->
+  {% elif active_tab == 'executions' %}
+    <section class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Runs</div>
+        <div class="mt-1.5 font-mono tabular-nums text-2xl font-semibold text-slate-900 dark:text-slate-100">{{ summary_stats.total }}</div>
+      </div>
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Succeeded</div>
+        <div class="mt-1.5 font-mono tabular-nums text-2xl font-semibold text-emerald-700 dark:text-emerald-400">{{ summary_stats.succeeded }}</div>
+      </div>
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Failed</div>
+        <div class="mt-1.5 font-mono tabular-nums text-2xl font-semibold text-rose-700 dark:text-rose-400">{{ summary_stats.failed }}</div>
+      </div>
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+        <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Average Duration</div>
+        <div class="mt-1.5 font-mono tabular-nums text-2xl font-semibold text-slate-900 dark:text-slate-100">{{ summary_stats.avg_duration_ms | duration_fmt }}</div>
+      </div>
+    </section>
+
+    <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+      <form method="get" action="/repositories/{{ repo.id }}" class="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+        <input type="hidden" name="tab" value="executions" />
+        <div class="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
+          {% for key, label in [('all', 'All'), ('succeeded', 'Succeeded'), ('failed', 'Failed'), ('running', 'Running'), ('queued', 'Queued')] %}
+            <a
+              href="/repositories/{{ repo.id }}?tab=executions&status_filter={{ key }}&event={{ event_filter }}&q={{ search_query | urlencode }}"
+              class="px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap {% if status_filter == key %}bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100{% endif %}"
+            >
+              {{ label }}
+            </a>
+          {% endfor %}
+        </div>
+
+        <div class="flex flex-wrap items-center gap-2">
+          <input type="hidden" name="status_filter" value="{{ status_filter }}" />
+          <select
+            name="event"
+            onchange="this.form.submit()"
+            class="px-3 py-1.5 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+          >
+            <option value="all" {% if event_filter == 'all' %}selected{% endif %}>All Events</option>
+            <option value="push" {% if event_filter == 'push' %}selected{% endif %}>Push</option>
+            <option value="merge_request" {% if event_filter == 'merge_request' %}selected{% endif %}>Merge Request</option>
+            <option value="tag_push" {% if event_filter == 'tag_push' %}selected{% endif %}>Tag Push</option>
+          </select>
+          <input
+            type="search"
+            name="q"
+            value="{{ search_query }}"
+            placeholder="Search branch, user, commit..."
+            class="w-52 px-3 py-1.5 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+          />
+          <button
+            type="submit"
+            class="px-3.5 py-1.5 text-sm font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors"
+          >
+            Filter
+          </button>
+        </div>
+      </form>
+
+      {% if executions %}
+        <div class="overflow-x-auto">
+          <table class="w-full text-left border-collapse">
+            <thead>
+              <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 text-xs font-medium text-slate-500 dark:text-slate-400">
+                <th class="py-3 px-4">Run ID</th>
+                <th class="py-3 px-4">Status</th>
+                <th class="py-3 px-4">Event &amp; Ref</th>
+                <th class="py-3 px-4">Commit</th>
+                <th class="py-3 px-4">Author</th>
+                <th class="py-3 px-4 text-right">Duration</th>
+                <th class="py-3 px-4 text-right">Created</th>
+                <th class="py-3 px-4 text-right">Actions</th>
+              </tr>
+            </thead>
+            <tbody class="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
+              {% for run in executions %}
+                <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                  <td class="py-3 px-4 font-mono tabular-nums text-xs font-medium text-blue-700 dark:text-blue-400 whitespace-nowrap">
+                    <a href="/executions/{{ run.id }}" class="hover:underline">{{ run.id }}</a>
+                  </td>
+                  <td class="py-3 px-4 whitespace-nowrap text-xs font-medium">
+                    {% if run.status.value == 'succeeded' %}
+                      <span class="text-emerald-700 dark:text-emerald-400">Succeeded</span>
+                    {% elif run.status.value == 'failed' %}
+                      <span class="text-rose-700 dark:text-rose-400">Failed</span>
+                    {% else %}
+                      <span class="text-amber-700 dark:text-amber-400">{{ run.status.value | capitalize }}</span>
+                    {% endif %}
+                  </td>
+                  <td class="py-3 px-4 whitespace-nowrap text-xs">
+                    <div class="font-medium text-slate-900 dark:text-slate-100">{{ run.event_name }}</div>
+                    <div class="font-mono text-slate-500 dark:text-slate-400">{{ run.tag_name or ('!' ~ run.mr_iid if run.mr_iid else run.branch_name or 'default') }}</div>
+                  </td>
+                  <td class="py-3 px-4 max-w-xs truncate text-xs text-slate-800 dark:text-slate-200">
+                    {{ run.commit_title or run.mr_title or 'Pipeline execution' }}
+                  </td>
+                  <td class="py-3 px-4 whitespace-nowrap text-xs text-slate-700 dark:text-slate-300">
+                    {{ run.triggered_by_name }}
+                  </td>
+                  <td class="py-3 px-4 text-right font-mono tabular-nums text-xs text-slate-700 dark:text-slate-300 whitespace-nowrap">
+                    {{ run.total_duration_ms | duration_fmt }}
+                  </td>
+                  <td class="py-3 px-4 text-right font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                    {{ run.created_at | ts_fmt }}
+                  </td>
+                  <td class="py-3 px-4 text-right whitespace-nowrap">
+                    <div class="inline-flex items-center gap-1.5">
+                      <a
+                        href="/repositories/{{ repo.id }}?tab=webhooks&execution_id={{ run.id }}"
+                        class="px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md"
+                      >
+                        Payload
+                      </a>
+                      {% if can_operate %}
+                        <form method="post" action="/executions/{{ run.id }}/rerun" class="inline-block">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                          <input type="hidden" name="target" value="repository" />
+                          <button
+                            type="submit"
+                            class="px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md"
+                          >
+                            Re-run
+                          </button>
+                        </form>
+                      {% endif %}
+                    </div>
+                  </td>
+                </tr>
+              {% endfor %}
+            </tbody>
+          </table>
+        </div>
+      {% else %}
+        <div class="p-10 text-center text-sm text-slate-500 dark:text-slate-400">
+          No executions recorded for this repository yet. Send a webhook to <code class="font-mono text-xs">{{ repo_webhook_url }}</code>{% if can_trigger_run %} or click <strong>Trigger Run</strong> above{% endif %}.
+        </div>
+      {% endif %}
+    </section>
+
+  <!-- TAB: STATISTICS -->
+  {% elif active_tab == 'statistics' %}
+    <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
+      <div>
+        <h2 class="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">Repository Pipeline Statistics</h2>
+        <p class="text-xs text-slate-500 dark:text-slate-400">Throughput, pass rate, runtime distribution, and contributor metrics scoped to {{ repo.name }}.</p>
+      </div>
+      <div class="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg" role="group" aria-label="Statistics timeframe">
+        {% for key, label in [('all', 'All Time'), ('7', 'Last 7 Days'), ('30', 'Last 30 Days')] %}
+          <a
+            href="/repositories/{{ repo.id }}?tab=statistics&days={{ key }}"
+            class="px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap {% if stats.days == key %}bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100{% endif %}"
+          >
+            {{ label }}
+          </a>
+        {% endfor %}
+      </div>
+    </div>
+
+    {% if stats.total == 0 %}
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-12 text-center text-sm text-slate-500 dark:text-slate-400">
+        No executions recorded in this timeframe for {{ repo.name }}.
+      </div>
+    {% else %}
+      <section class="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Runs</div>
+          <div class="mt-2 font-mono tabular-nums text-2xl font-semibold text-slate-900 dark:text-slate-100">{{ stats.total }}</div>
+          <div class="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">{{ stats.total_steps }} steps executed</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Pass Rate</div>
+          <div class="mt-2 font-mono tabular-nums text-2xl font-semibold {% if stats.success_rate >= 80 %}text-emerald-700 dark:text-emerald-400{% elif stats.success_rate >= 50 %}text-amber-700 dark:text-amber-400{% else %}text-rose-700 dark:text-rose-400{% endif %}">
+            {{ stats.success_rate }}%
+          </div>
+          <div class="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">{{ stats.succeeded }} passed · {{ stats.failed }} failed</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Average Duration</div>
+          <div class="mt-2 font-mono tabular-nums text-2xl font-semibold text-slate-900 dark:text-slate-100">{{ stats.avg_duration_ms | duration_fmt }}</div>
+          <div class="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">p95: {{ stats.p95_duration_ms | duration_fmt }}</div>
+        </div>
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+          <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Workspace Cleanup</div>
+          <div class="mt-2 font-mono tabular-nums text-2xl font-semibold text-slate-900 dark:text-slate-100">{{ stats.cleanup_rate }}%</div>
+          <div class="mt-1 text-xs text-slate-500 dark:text-slate-400 font-mono tabular-nums">{{ stats.cleanup_verified_count }}/{{ stats.total }} verified clean</div>
+        </div>
+      </section>
+
+      <div class="grid grid-cols-1 lg:grid-cols-3 gap-6 mb-6">
+        <section class="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between">
+          <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
+            <div>
+              <h3 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Daily Execution Volume</h3>
+              <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Peak {{ stats.daily_max }} runs/day</p>
+            </div>
+            <div class="flex items-center gap-4 text-xs text-slate-600 dark:text-slate-300">
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-emerald-500 inline-block"></span>Succeeded</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-rose-500 inline-block"></span>Failed</span>
+              <span class="inline-flex items-center gap-1.5"><span class="w-2.5 h-2.5 rounded-xs bg-blue-600 inline-block"></span>Active</span>
+            </div>
+          </div>
+          <div class="h-52 flex items-end gap-2 border-b border-slate-200 dark:border-slate-800 pb-2 pt-4">
+            {% for day in stats.daily_series %}
+              <div class="flex-1 min-w-0 h-full flex flex-col justify-end items-center" title="{{ day.date }}: {{ day.total }} total">
+                <div class="font-mono tabular-nums text-[11px] text-slate-500 dark:text-slate-400 mb-1">{% if day.total > 0 %}{{ day.total }}{% endif %}</div>
+                <div class="w-full max-w-[34px] flex flex-col-reverse justify-start rounded-t-sm overflow-hidden bg-slate-100 dark:bg-slate-800/60" style="height: calc(100% - 20px);">
+                  {% if day.succeeded > 0 %}<div class="w-full bg-emerald-500" style="height: {{ day.succeeded_pct }}%;"></div>{% endif %}
+                  {% if day.failed > 0 %}<div class="w-full bg-rose-500" style="height: {{ day.failed_pct }}%;"></div>{% endif %}
+                  {% if day.active > 0 %}<div class="w-full bg-blue-600" style="height: {{ day.active_pct }}%;"></div>{% endif %}
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+          <div class="flex items-center gap-2 pt-2">
+            {% for day in stats.daily_series %}
+              <div class="flex-1 min-w-0 text-center font-mono tabular-nums text-[10px] text-slate-500 dark:text-slate-400 truncate">{{ day.short_label }}</div>
+            {% endfor %}
+          </div>
+        </section>
+
+        <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between">
+          <div class="mb-4">
+            <h3 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Status Distribution</h3>
+            <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Outcome share for {{ repo.name }}</p>
+          </div>
+          <div class="flex items-center justify-center my-2">
+            <div class="relative w-36 h-36 flex items-center justify-center">
+              <svg viewBox="0 0 120 120" class="w-36 h-36 -rotate-90" role="img" aria-label="Status distribution">
+                <circle cx="60" cy="60" r="44" fill="none" class="stroke-slate-100 dark:stroke-slate-800" stroke-width="14"></circle>
+                {% for item in stats.status_breakdown %}
+                  {% if item.count > 0 %}
+                    <circle cx="60" cy="60" r="44" fill="none" stroke="{{ item.color_hex }}" stroke-width="14" stroke-dasharray="{{ item.dash_array }}" stroke-dashoffset="{{ item.dash_offset }}"></circle>
+                  {% endif %}
+                {% endfor %}
+              </svg>
+              <div class="absolute inset-0 flex flex-col items-center justify-center text-center pointer-events-none">
+                <span class="font-mono tabular-nums text-xl font-bold text-slate-900 dark:text-slate-100">{{ stats.success_rate }}%</span>
+                <span class="text-[11px] text-slate-500 dark:text-slate-400">Pass Rate</span>
+              </div>
+            </div>
+          </div>
+          <div class="mt-4 space-y-2.5">
+            {% for item in stats.status_breakdown %}
+              <div>
+                <div class="flex items-center justify-between text-xs mb-1">
+                  <span class="font-medium {{ item.text_class }}">{{ item.label }}</span>
+                  <span class="font-mono tabular-nums text-slate-600 dark:text-slate-300">{{ item.count }} ({{ item.pct }}%)</span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-sm overflow-hidden">
+                  <div class="h-full {{ item.bar_class }}" style="width: {{ item.pct }}%;"></div>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+      </div>
+
+      <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+          <h3 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100 mb-4">Webhook Event Breakdown</h3>
+          <div class="space-y-3.5">
+            {% for ev in stats.event_breakdown %}
+              <div>
+                <div class="flex items-center justify-between gap-2 text-xs mb-1.5">
+                  <span class="font-medium text-slate-900 dark:text-slate-100">{{ ev.event_name }}</span>
+                  <span class="font-mono tabular-nums text-slate-600 dark:text-slate-300">{{ ev.total }} runs · {{ ev.pass_rate }}% pass</span>
+                </div>
+                <div class="w-full h-2 bg-slate-100 dark:bg-slate-800 rounded-sm overflow-hidden">
+                  <div class="h-full bg-blue-600 dark:bg-blue-500" style="width: {{ ev.pct_of_total }}%;"></div>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+
+        <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
+          <h3 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100 mb-4">Most Active Contributors</h3>
+          <div class="space-y-3.5">
+            {% for u in stats.user_breakdown %}
+              <div>
+                <div class="flex items-center justify-between gap-2 text-xs mb-1.5">
+                  <span class="font-medium text-slate-900 dark:text-slate-100">{{ u.name }} {% if u.username %}<span class="font-mono text-slate-500">@{{ u.username }}</span>{% endif %}</span>
+                  <span class="font-mono tabular-nums text-slate-600 dark:text-slate-300">{{ u.total }} runs · {{ u.pass_rate }}% pass</span>
+                </div>
+                <div class="w-full h-1.5 bg-slate-100 dark:bg-slate-800 rounded-sm overflow-hidden">
+                  <div class="h-full bg-amber-500" style="width: {{ u.pct_of_max }}%;"></div>
+                </div>
+              </div>
+            {% endfor %}
+          </div>
+        </section>
+      </div>
+    {% endif %}
+
+  <!-- TAB: WEBHOOKS & DEBUGGER -->
+  {% elif active_tab == 'webhooks' %}
+    <div class="space-y-6">
+      <!-- Per-Repository Webhook & Local Hook Configuration -->
+      <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6">
+        <div class="pb-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Webhooks &amp; Local Hooks Configuration</h2>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Choose whether this repository accepts remote HTTP webhooks (<code class="font-mono">POST {{ repo_webhook_url }}</code>), local Git hooks (<code class="font-mono">POST {{ repo_local_hook_url }}</code>), or both.
+            </p>
+          </div>
+          <div class="flex flex-wrap items-center gap-3 text-xs font-mono">
+            <span class="font-semibold text-slate-700 dark:text-slate-200">{{ effective_listener_label }}</span>
+            <span class="{% if repo.webhook_secret %}text-emerald-700 dark:text-emerald-400{% else %}text-slate-500 dark:text-slate-400{% endif %}">
+              · {{ 'Secret configured' if repo.webhook_secret else 'Inheriting global secret' }}
+            </span>
+          </div>
+        </div>
+
+        <form method="post" action="/repositories/{{ repo.id }}/webhooks" class="mt-4 space-y-4">
+          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+          <div class="p-4 rounded-xl bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+            <div>
+              <label for="repo_listener_mode" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Listener Mode (Webhooks vs Local Hooks)
+              </label>
+              <select
+                id="repo_listener_mode"
+                name="listener_mode"
+                class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+              >
+                <option value="inherit" {% if override_listener_mode == 'inherit' %}selected{% endif %}>Inherit Global ({{ global_listener_label }})</option>
+                <option value="both" {% if override_listener_mode == 'both' %}selected{% endif %}>Webhooks + Local Hooks (Both)</option>
+                <option value="webhooks" {% if override_listener_mode == 'webhooks' %}selected{% endif %}>HTTP Webhooks Only</option>
+                <option value="local_hooks" {% if override_listener_mode == 'local_hooks' %}selected{% endif %}>Local Git Hooks Only</option>
+                <option value="disabled" {% if override_listener_mode == 'disabled' %}selected{% endif %}>Disabled (Pause Both)</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-2.5 text-xs">
+              <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                <div class="text-slate-500 dark:text-slate-400">HTTP Webhooks</div>
+                <div class="mt-0.5 font-mono font-semibold {% if effective_config.webhook.listen_webhooks %}text-emerald-700 dark:text-emerald-400{% else %}text-slate-400 dark:text-slate-500{% endif %}">
+                  {{ 'Listening' if effective_config.webhook.listen_webhooks else 'Disabled' }}
+                </div>
+              </div>
+              <div class="p-2.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800">
+                <div class="text-slate-500 dark:text-slate-400">Local Git Hooks</div>
+                <div class="mt-0.5 font-mono font-semibold {% if effective_config.webhook.listen_local_hooks %}text-emerald-700 dark:text-emerald-400{% else %}text-slate-400 dark:text-slate-500{% endif %}">
+                  {{ 'Listening' if effective_config.webhook.listen_local_hooks else 'Disabled' }}
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label for="repo_webhook_secret" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Dedicated Secret Token (leave blank to keep existing)
+              </label>
+              <input
+                id="repo_webhook_secret"
+                name="webhook_secret"
+                type="password"
+                autocomplete="new-password"
+                placeholder="{% if repo.webhook_secret %}•••••••• (secret set){% else %}Enter dedicated hook / webhook token{% endif %}"
+                class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+              />
+              {% if repo.webhook_secret %}
+                <label class="mt-2 inline-flex items-center gap-2 text-xs text-slate-600 dark:text-slate-400">
+                  <input type="checkbox" name="clear_webhook_secret" value="on" class="rounded border-slate-300 dark:border-slate-700" />
+                  <span>Clear dedicated secret (fall back to global secret)</span>
+                </label>
+              {% endif %}
+            </div>
+            <div>
+              <label for="repo_allowed_events" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Allowed GitLab Events (comma-separated, blank = inherit global)
+              </label>
+              <input
+                id="repo_allowed_events"
+                name="allowed_events"
+                type="text"
+                value="{{ repo.allowed_events | join(', ') }}"
+                placeholder="Push Hook, Tag Push Hook, Merge Request Hook"
+                class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+              />
+            </div>
+          </div>
+          <div>
+            <label for="repo_allowed_hosts" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              Allowed Git Hosts Override (comma-separated, blank = inherit global)
+            </label>
+            <input
+              id="repo_allowed_hosts"
+              name="allowed_repo_hosts"
+              type="text"
+              value="{{ repo.allowed_repo_hosts | join(', ') }}"
+              placeholder="{{ global_config.webhook.allowed_repo_hosts | join(', ') }}"
+              class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+            />
+          </div>
+          {% if can_maintain %}
+            <div class="flex justify-end">
+              <button
+                type="submit"
+                class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
+              >
+                Save Listener &amp; Webhook Settings
+              </button>
+            </div>
+          {% endif %}
+        </form>
+      </section>
+
+      <!-- Local Git Hooks Integration & Installer -->
+      <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+        <div class="pb-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Local Git Hooks Setup</h2>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Trigger pipelines automatically on local <code class="font-mono">git push</code> (<code class="font-mono">post-receive</code>) or <code class="font-mono">git commit</code> (<code class="font-mono">post-commit</code>) without external GitLab webhooks.
+            </p>
+          </div>
+          <div class="flex items-center gap-2 text-xs font-mono">
+            <code class="px-2.5 py-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-slate-800 dark:text-slate-200">
+              POST {{ repo_local_hook_url }}
+            </code>
+            <button
+              type="button"
+              onclick="copyTextValue({{ repo_local_hook_url | tojson }}, this)"
+              class="px-2.5 py-1 font-sans text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors"
+            >
+              Copy URL
+            </button>
+          </div>
+        </div>
+
+        {% if is_local_repo %}
+          <div class="grid grid-cols-1 md:grid-cols-3 gap-3">
+            {% for hk in installed_local_hooks %}
+              <div class="p-3.5 rounded-lg bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 flex flex-col justify-between gap-2.5">
+                <div>
+                  <div class="flex items-center justify-between gap-2">
+                    <span class="font-mono text-xs font-semibold text-slate-900 dark:text-slate-100">{{ hk.hook_type }}</span>
+                    {% if hk.managed_by_foxpipe and hk.executable %}
+                      <span class="font-mono text-[11px] font-semibold text-emerald-700 dark:text-emerald-400">Installed</span>
+                    {% elif hk.exists %}
+                      <span class="font-mono text-[11px] text-amber-700 dark:text-amber-400">Custom hook</span>
+                    {% else %}
+                      <span class="font-mono text-[11px] text-slate-400 dark:text-slate-500">Not installed</span>
+                    {% endif %}
+                  </div>
+                  <div class="mt-1 font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate" title="{{ hk.path }}">
+                    {{ hk.path }}
+                  </div>
+                </div>
+                {% if can_maintain and effective_config.webhook.listen_local_hooks %}
+                  <form method="post" action="/repositories/{{ repo.id }}/local-hook/install">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                    <input type="hidden" name="hook_type" value="{{ hk.hook_type }}" />
+                    <button
+                      type="submit"
+                      class="w-full px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md transition-colors"
+                    >
+                      {% if hk.managed_by_foxpipe %}Reinstall{% else %}Install{% endif %} {{ hk.hook_type }}
+                    </button>
+                  </form>
+                {% endif %}
+              </div>
+            {% endfor %}
+          </div>
+        {% endif %}
+
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div class="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+            <div class="px-3.5 py-2 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <span class="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">.git/hooks/post-receive</span>
+              <button
+                type="button"
+                onclick="copyTextValue(postReceiveScriptText, this)"
+                class="px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+              >
+                Copy Script
+              </button>
+            </div>
+            <pre class="p-3 text-[11px] font-mono leading-relaxed text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 overflow-x-auto max-h-56">{{ post_receive_script }}</pre>
+          </div>
+
+          <div class="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+            <div class="px-3.5 py-2 bg-slate-50 dark:bg-slate-950 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+              <span class="font-mono text-xs font-semibold text-slate-800 dark:text-slate-200">.git/hooks/post-commit</span>
+              <button
+                type="button"
+                onclick="copyTextValue(postCommitScriptText, this)"
+                class="px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded"
+              >
+                Copy Script
+              </button>
+            </div>
+            <pre class="p-3 text-[11px] font-mono leading-relaxed text-slate-800 dark:text-slate-200 bg-white dark:bg-slate-900 overflow-x-auto max-h-56">{{ post_commit_script }}</pre>
+          </div>
+        </div>
+      </section>
+
+      <!-- Per-Repository Payload Debugger -->
+      {% if executions or selected_webhook_record %}
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+          <section class="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
+              <h3 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Repository Deliveries</h3>
+              <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{{ executions | length }}</span>
+            </div>
+            <div class="max-h-[38rem] overflow-y-auto divide-y divide-slate-200 dark:divide-slate-800">
+              {% for item in executions %}
+                {% set is_sel = selected_webhook_record and item.id == selected_webhook_record.id %}
+                <a
+                  href="/repositories/{{ repo.id }}?tab=webhooks&execution_id={{ item.id }}"
+                  class="block px-4 py-3 transition-colors {% if is_sel %}bg-blue-50/80 dark:bg-blue-950/40{% else %}hover:bg-slate-50 dark:hover:bg-slate-800/50{% endif %}"
+                >
+                  <div class="flex items-center justify-between gap-2 text-xs">
+                    <span class="font-medium text-slate-900 dark:text-slate-100 truncate">{{ item.event_name }}</span>
+                    <span class="font-mono tabular-nums text-slate-400 dark:text-slate-500">{{ item.id }}</span>
+                  </div>
+                  <div class="mt-0.5 font-mono text-[11px] text-slate-500 dark:text-slate-400 truncate">
+                    {{ item.tag_name or ('!' ~ item.mr_iid if item.mr_iid else item.branch_name or 'default') }} · {{ item.status.value }}
+                  </div>
+                </a>
+              {% endfor %}
+            </div>
+          </section>
+
+          <section class="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+            {% if selected_webhook_record %}
+              <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+                <div>
+                  <h3 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                    Raw JSON Payload · <span class="font-mono text-sm">{{ selected_webhook_record.id }}</span>
+                  </h3>
+                  <div class="text-xs font-mono text-slate-500 dark:text-slate-400">
+                    {{ webhook_diagnostics.payload_lines }} lines · {{ webhook_diagnostics.payload_bytes }} bytes · {{ webhook_diagnostics.variable_count }} CI vars
+                  </div>
+                </div>
+                <div class="flex items-center gap-2">
+                  <button
+                    type="button"
+                    onclick="copyTextValue(rawRepoPrettyJson, this)"
+                    class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md"
+                  >
+                    Copy JSON
+                  </button>
+                  <a
+                    href="/webhooks/debugger/{{ selected_webhook_record.id }}/payload.json"
+                    download="webhook-{{ selected_webhook_record.id }}.json"
+                    class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md"
+                  >
+                    Download JSON
+                  </a>
+                  <a
+                    href="/executions/{{ selected_webhook_record.id }}"
+                    class="px-2.5 py-1 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-md"
+                  >
+                    Inspect Run
+                  </a>
+                </div>
+              </div>
+              <div class="bg-slate-50 dark:bg-slate-950 p-5 overflow-x-auto max-h-[34rem] overflow-y-auto">
+                <pre class="font-mono text-xs leading-relaxed m-0"><code id="repo-raw-json-code" class="language-json">{{ raw_payload_pretty }}</code></pre>
+              </div>
+            {% endif %}
+          </section>
+        </div>
+      {% else %}
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center text-sm text-slate-500 dark:text-slate-400">
+          No webhook deliveries captured for this repository yet.
+        </div>
+      {% endif %}
+    </div>
+
+  <!-- TAB: USERS & ACCESS -->
+  {% elif active_tab == 'users' %}
+    <div class="space-y-6">
+      <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
+        <div class="pb-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Repository User Access</h2>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Non-admin operators only see repositories explicitly assigned here. Global admins automatically have full access.
+            </p>
+          </div>
+          <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{{ enriched_repo_users | length }} assigned</span>
+        </div>
+
+        {% if enriched_repo_users %}
+          <div class="overflow-x-auto">
+            <table class="w-full text-left border-collapse">
+              <thead>
+                <tr class="border-b border-slate-200 dark:border-slate-800 text-xs font-medium text-slate-500 dark:text-slate-400">
+                  <th class="py-2.5 pr-4">Username</th>
+                  <th class="py-2.5 px-4">User Details</th>
+                  <th class="py-2.5 px-4">Repository Role</th>
+                  <th class="py-2.5 px-4">Added By</th>
+                  {% if can_admin_repo %}
+                    <th class="py-2.5 pl-4 text-right">Actions</th>
+                  {% endif %}
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
+                {% for row in enriched_repo_users %}
+                  {% set acc = row.access %}
+                  {% set u = row.user %}
+                  <tr>
+                    <td class="py-3 pr-4 font-mono text-xs font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">
+                      {{ acc.username }}
+                    </td>
+                    <td class="py-3 px-4 text-xs">
+                      {% if u %}
+                        <div class="font-medium text-slate-900 dark:text-slate-100">{{ u.display_name }}</div>
+                        {% if u.email %}<div class="text-slate-500 dark:text-slate-400">{{ u.email }}</div>{% endif %}
+                      {% else %}
+                        <span class="text-slate-400 dark:text-slate-500">External / directory account</span>
+                      {% endif %}
+                    </td>
+                    <td class="py-3 px-4">
+                      {% if can_admin_repo %}
+                        <form method="post" action="/repositories/{{ repo.id }}/users/{{ acc.username | urlencode }}/role" class="inline-flex items-center gap-2">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                          <select
+                            name="repo_role"
+                            class="px-2.5 py-1 text-xs font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
+                          >
+                            {% for rname in ['viewer', 'operator', 'maintainer', 'admin'] %}
+                              <option value="{{ rname }}" {% if acc.role == rname %}selected{% endif %}>{{ rname }}</option>
+                            {% endfor %}
+                          </select>
+                          <button
+                            type="submit"
+                            class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md"
+                          >
+                            Update
+                          </button>
+                        </form>
+                      {% else %}
+                        <span class="font-mono text-xs text-slate-700 dark:text-slate-300">{{ acc.role }}</span>
+                      {% endif %}
+                    </td>
+                    <td class="py-3 px-4 font-mono text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                      {{ acc.added_by or '—' }}
+                    </td>
+                    {% if can_admin_repo %}
+                      <td class="py-3 pl-4 text-right whitespace-nowrap">
+                        <form method="post" action="/repositories/{{ repo.id }}/users/{{ acc.username | urlencode }}/remove" class="inline-block">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                          <button
+                            type="submit"
+                            class="px-2.5 py-1 text-xs font-medium text-rose-700 dark:text-rose-300 bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-900 hover:bg-rose-50 dark:hover:bg-rose-950/60 rounded-md"
+                          >
+                            Remove
+                          </button>
+                        </form>
+                      </td>
+                    {% endif %}
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <p class="text-xs text-slate-500 dark:text-slate-400">
+            No per-repository user assignments yet. Only global administrators can currently access this repository.
+          </p>
+        {% endif %}
+      </section>
+
+      {% if can_admin_repo %}
+        <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <!-- Assign Existing Local User -->
+          <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+            <h3 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Assign Existing Local User</h3>
+            {% if available_local_users %}
+              <form method="post" action="/repositories/{{ repo.id }}/users/assign" class="space-y-4">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <input type="hidden" name="mode" value="existing" />
+                <div>
+                  <label for="assign_existing_username" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Local User</label>
+                  <select
+                    id="assign_existing_username"
+                    name="username"
+                    class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+                  >
+                    {% for u in available_local_users %}
+                      <option value="{{ u.username }}">{{ u.username }} ({{ u.display_name }} · {{ u.role }})</option>
+                    {% endfor %}
+                  </select>
+                </div>
+                <div>
+                  <label for="assign_existing_role" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Repository Role</label>
+                  <select
+                    id="assign_existing_role"
+                    name="repo_role"
+                    class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+                  >
+                    <option value="viewer">viewer (read files, runs, statistics, webhooks)</option>
+                    <option value="operator" selected>operator (+ sync, trigger runs, re-run)</option>
+                    <option value="maintainer">maintainer (+ edit repo config &amp; webhooks)</option>
+                    <option value="admin">admin (+ manage repo users)</option>
+                  </select>
+                </div>
+                <button
+                  type="submit"
+                  class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
+                >
+                  Assign User
+                </button>
+              </form>
+            {% else %}
+              <p class="text-xs text-slate-500 dark:text-slate-400">
+                All existing local users are already assigned to this repository, or none have been created yet. Create one directly using the adjacent form.
+              </p>
+            {% endif %}
+          </section>
+
+          <!-- Create & Assign New Local User -->
+          <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+            <h3 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Create &amp; Assign Repository User</h3>
+            <form method="post" action="/repositories/{{ repo.id }}/users/assign" class="space-y-3">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="mode" value="create" />
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="create_assign_user" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Username</label>
+                  <input
+                    id="create_assign_user"
+                    name="new_username"
+                    type="text"
+                    required
+                    pattern="[A-Za-z0-9._-]{2,64}"
+                    placeholder="alice"
+                    class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label for="create_assign_name" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Display Name</label>
+                  <input
+                    id="create_assign_name"
+                    name="new_display_name"
+                    type="text"
+                    placeholder="Alice Smith"
+                    class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+              </div>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label for="create_assign_email" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Email (optional)</label>
+                  <input
+                    id="create_assign_email"
+                    name="new_email"
+                    type="email"
+                    placeholder="alice@example.com"
+                    class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+                <div>
+                  <label for="create_assign_pw" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Password (min 8 chars)</label>
+                  <input
+                    id="create_assign_pw"
+                    name="new_password"
+                    type="password"
+                    required
+                    minlength="8"
+                    autocomplete="new-password"
+                    class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+              </div>
+              <div>
+                <label for="create_assign_role" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Repository Role</label>
+                <select
+                  id="create_assign_role"
+                  name="repo_role"
+                  class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+                >
+                  <option value="viewer">viewer</option>
+                  <option value="operator" selected>operator</option>
+                  <option value="maintainer">maintainer</option>
+                  <option value="admin">admin</option>
+                </select>
+              </div>
+              <button
+                type="submit"
+                class="px-4 py-2 text-sm font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 rounded-lg transition-colors"
+              >
+                Create &amp; Assign User
+              </button>
+            </form>
+          </section>
+        </div>
+      {% endif %}
+    </div>
+
+  <!-- TAB: CONFIGURATION -->
+  {% elif active_tab == 'config' %}
+    <div class="space-y-6">
+      <form method="post" action="/repositories/{{ repo.id }}/config" class="space-y-6">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <input type="hidden" name="repo_config_form_present" value="1" />
+
+        <!-- Metadata -->
+        <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+          <div class="pb-3 border-b border-slate-200 dark:border-slate-800">
+            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Repository Identity</h2>
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div>
+              <label for="cfg_name" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Display Name</label>
+              <input id="cfg_name" name="name" type="text" value="{{ repo.name }}" required class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100" />
+            </div>
+            <div>
+              <label for="cfg_slug" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Slug</label>
+              <input id="cfg_slug" name="slug" type="text" value="{{ repo.slug }}" required class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100" />
+            </div>
+            <div>
+              <label for="cfg_ns" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">GitLab Namespace</label>
+              <input id="cfg_ns" name="namespace" type="text" value="{{ repo.namespace }}" class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100" />
+            </div>
+            <div>
+              <label for="cfg_branch" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Default Branch</label>
+              <input id="cfg_branch" name="default_branch" type="text" value="{{ repo.default_branch }}" class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100" />
+            </div>
+          </div>
+          <div>
+            <label for="cfg_url" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Git Remote URL</label>
+            <input id="cfg_url" name="git_url" type="text" value="{{ repo.git_url }}" required class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100" />
+          </div>
+          <div>
+            <label for="cfg_desc" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Description</label>
+            <textarea id="cfg_desc" name="description" rows="2" class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100">{{ repo.description }}</textarea>
+          </div>
+          <div class="flex flex-col sm:flex-row sm:items-center gap-4">
+            <label class="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+              <input type="checkbox" name="is_active" value="on" {% if repo.is_active %}checked{% endif %} class="rounded border-slate-300 dark:border-slate-700" />
+              <span>Repository active (accepts webhooks and pipeline executions)</span>
+            </label>
+            {% if is_global_admin %}
+              <label class="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
+                <input type="checkbox" name="is_default" value="on" {% if repo.is_default %}checked{% endif %} class="rounded border-slate-300 dark:border-slate-700" />
+                <span>Default repository (pre-selected &amp; global fallback)</span>
+              </label>
+            {% endif %}
+          </div>
+        </section>
+
+        <!-- Pipeline Overrides -->
+        <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+          <div class="pb-3 border-b border-slate-200 dark:border-slate-800">
+            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Pipeline Configuration Overrides</h2>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Leave any field empty or set to Inherit to use the global <code class="font-mono">config.yaml</code> value.
+            </p>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div>
+              <label for="ov_cfg_file" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Primary CI Filename</label>
+              <input
+                id="ov_cfg_file"
+                name="repo_config_filename"
+                type="text"
+                value="{{ overrides.get('repo_config_filename', '') }}"
+                placeholder="Inherit ({{ global_config.pipeline.repo_config_filename }})"
+                class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+              />
+            </div>
+            <div>
+              <label for="ov_fallbacks" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Fallback CI Filenames</label>
+              <input
+                id="ov_fallbacks"
+                name="fallback_config_filenames"
+                type="text"
+                value="{{ (overrides.get('fallback_config_filenames') or []) | join(', ') }}"
+                placeholder="Inherit ({{ global_config.pipeline.fallback_config_filenames | join(', ') }})"
+                class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+              />
+            </div>
+            <div>
+              <label for="ov_exec" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Executor</label>
+              {% set cur_exec = overrides.get('executor', '') %}
+              <select id="ov_exec" name="executor" class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100">
+                <option value="">Inherit ({{ global_config.pipeline.executor }})</option>
+                {% for ex in supported_executors %}
+                  <option value="{{ ex }}" {% if cur_exec == ex %}selected{% endif %}>{{ ex }}</option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <div>
+              <label for="ov_shell_iso" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Shell Isolation</label>
+              {% set cur_iso = overrides.get('shell_isolation') %}
+              <select id="ov_shell_iso" name="shell_isolation" class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100">
+                <option value="inherit" {% if cur_iso is none %}selected{% endif %}>Inherit ({{ 'on' if global_config.pipeline.shell_isolation else 'off' }})</option>
+                <option value="on" {% if cur_iso is sameas true %}selected{% endif %}>Enabled</option>
+                <option value="off" {% if cur_iso is sameas false %}selected{% endif %}>Disabled</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="ov_subdirs" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Discover Subdirectories</label>
+              {% set cur_sub = overrides.get('discover_subdirectories') %}
+              <select id="ov_subdirs" name="discover_subdirectories" class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100">
+                <option value="inherit" {% if cur_sub is none %}selected{% endif %}>Inherit ({{ 'on' if global_config.pipeline.discover_subdirectories else 'off' }})</option>
+                <option value="on" {% if cur_sub is sameas true %}selected{% endif %}>Enabled</option>
+                <option value="off" {% if cur_sub is sameas false %}selected{% endif %}>Disabled</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="ov_changed_dirs" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Only Changed Subdirectories</label>
+              {% set cur_chg = overrides.get('only_changed_directories') %}
+              <select id="ov_changed_dirs" name="only_changed_directories" class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100">
+                <option value="inherit" {% if cur_chg is none %}selected{% endif %}>Inherit ({{ 'on' if global_config.pipeline.only_changed_directories else 'off' }})</option>
+                <option value="on" {% if cur_chg is sameas true %}selected{% endif %}>Enabled</option>
+                <option value="off" {% if cur_chg is sameas false %}selected{% endif %}>Disabled</option>
+              </select>
+            </div>
+
+            <div>
+              <label for="ov_cwd_mode" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Subdir Working Directory</label>
+              {% set cur_cwd = overrides.get('subdir_cwd_mode', '') %}
+              <select id="ov_cwd_mode" name="subdir_cwd_mode" class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100">
+                <option value="">Inherit ({{ global_config.pipeline.subdir_cwd_mode }})</option>
+                {% for mode_opt in supported_cwd_modes %}
+                  <option value="{{ mode_opt }}" {% if cur_cwd == mode_opt %}selected{% endif %}>{{ mode_opt }}</option>
+                {% endfor %}
+              </select>
+            </div>
+
+            <div>
+              <label for="ov_timeout" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Step Timeout (seconds)</label>
+              <input
+                id="ov_timeout"
+                name="step_timeout_seconds"
+                type="number"
+                min="10"
+                max="3600"
+                value="{{ overrides.get('step_timeout_seconds', '') }}"
+                placeholder="Inherit ({{ global_config.pipeline.step_timeout_seconds }})"
+                class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+              />
+            </div>
+          </div>
+
+          <div>
+            <label for="ov_scripts" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+              Default Fallback Scripts Override (<code class="font-mono">Step Name :: command</code> per line, blank = inherit global)
+            </label>
+            <textarea
+              id="ov_scripts"
+              name="default_scripts_text"
+              rows="3"
+              placeholder="Inspect :: ls -la"
+              class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+            >{{ default_scripts_text }}</textarea>
+          </div>
+        </section>
+
+        <!-- SSH Overrides -->
+        <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+          <div class="pb-3 border-b border-slate-200 dark:border-slate-800">
+            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">SSH &amp; Clone Overrides</h2>
+          </div>
+
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+            <div>
+              <label for="ov_ssh_key" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">SSH Private Key Path</label>
+              <input
+                id="ov_ssh_key"
+                name="ssh_private_key_path"
+                type="text"
+                value="{{ overrides.get('ssh_private_key_path', '') }}"
+                placeholder="Inherit ({{ global_config.ssh.private_key_path }})"
+                class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+              />
+            </div>
+            <div>
+              <label for="ov_ssh_hosts" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">SSH known_hosts Path</label>
+              <input
+                id="ov_ssh_hosts"
+                name="ssh_known_hosts_path"
+                type="text"
+                value="{{ overrides.get('ssh_known_hosts_path', '') }}"
+                placeholder="Inherit ({{ global_config.ssh.known_hosts_path }})"
+                class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+              />
+            </div>
+            <div>
+              <label for="ov_ssh_strict" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">StrictHostKeyChecking</label>
+              {% set cur_strict = overrides.get('ssh_strict_host_key_checking', '') %}
+              <select id="ov_ssh_strict" name="ssh_strict_host_key_checking" class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100">
+                <option value="">Inherit ({{ global_config.ssh.strict_host_key_checking }})</option>
+                <option value="accept-new" {% if cur_strict == 'accept-new' %}selected{% endif %}>accept-new</option>
+                <option value="yes" {% if cur_strict == 'yes' %}selected{% endif %}>yes</option>
+                <option value="no" {% if cur_strict == 'no' %}selected{% endif %}>no</option>
+              </select>
+            </div>
+            <div>
+              <label for="ov_clone_depth" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Clone Depth</label>
+              <input
+                id="ov_clone_depth"
+                name="ssh_clone_depth"
+                type="number"
+                min="0"
+                max="1000"
+                value="{{ overrides.get('ssh_clone_depth', '') }}"
+                placeholder="Inherit ({{ global_config.ssh.clone_depth }})"
+                class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+              />
+            </div>
+            <div>
+              <label for="ov_clone_timeout" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Clone Timeout (seconds)</label>
+              <input
+                id="ov_clone_timeout"
+                name="ssh_clone_timeout_seconds"
+                type="number"
+                min="10"
+                max="1800"
+                value="{{ overrides.get('ssh_clone_timeout_seconds', '') }}"
+                placeholder="Inherit ({{ global_config.ssh.clone_timeout_seconds }})"
+                class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+              />
+            </div>
+          </div>
+
+          {% if can_maintain %}
+            <div class="pt-3 flex justify-end">
+              <button
+                type="submit"
+                class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
+              >
+                Save Repository Configuration
+              </button>
+            </div>
+          {% endif %}
+        </section>
+      </form>
+
+      {% if is_global_admin %}
+        <section class="bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/70 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div>
+            <h2 class="font-display text-base font-semibold text-rose-700 dark:text-rose-400">Delete Repository</h2>
+            <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">
+              Removes this repository registration, its user assignments, and cached Git mirror. Historical execution audit records remain archived.
+            </p>
+          </div>
+          <div class="shrink-0">
+            <button
+              type="button"
+              id="delete-repo-arm-btn"
+              onclick="armDeleteRepository()"
+              class="px-4 py-2 text-sm font-medium text-rose-700 dark:text-rose-300 bg-white dark:bg-slate-800 border border-rose-300 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950/60 rounded-lg transition-colors"
+            >
+              Delete Repository
+            </button>
+            <div id="delete-repo-confirm-bar" class="hidden items-center gap-2">
+              <form method="post" action="/repositories/{{ repo.id }}/delete" class="inline-block">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                <button
+                  type="submit"
+                  class="px-4 py-2 text-sm font-medium text-white bg-rose-700 hover:bg-rose-800 rounded-lg transition-colors"
+                >
+                  Confirm Permanent Delete
+                </button>
+              </form>
+              <button
+                type="button"
+                onclick="cancelDeleteRepository()"
+                class="px-3 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+              >
+                Cancel
+              </button>
+            </div>
+          </div>
+        </section>
+      {% endif %}
+    </div>
+  {% endif %}
+{% endblock %}
+
+{% block scripts %}
+  <script src="/static/vendor/highlight/highlight.min.js?v=1"></script>
+  <script src="/static/js/repo_file_browser.js?v=1"></script>
+  <script>
+    const rawRepoPrettyJson = {{ raw_payload_pretty | tojson }};
+    const postReceiveScriptText = {{ post_receive_script | tojson }};
+    const postCommitScriptText = {{ post_commit_script | tojson }};
+
+    async function copyTextValue(text, btn) {
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          await navigator.clipboard.writeText(text || "");
+        }
+        if (btn) {
+          const orig = btn.textContent;
+          btn.textContent = "Copied";
+          setTimeout(() => {
+            btn.textContent = orig;
+          }, 1500);
+        }
+      } catch (_err) {}
+    }
+
+    function armDeleteRepository() {
+      const armBtn = document.getElementById("delete-repo-arm-btn");
+      const bar = document.getElementById("delete-repo-confirm-bar");
+      if (armBtn) armBtn.classList.add("hidden");
+      if (bar) {
+        bar.classList.remove("hidden");
+        bar.classList.add("inline-flex");
+      }
+    }
+
+    function cancelDeleteRepository() {
+      const armBtn = document.getElementById("delete-repo-arm-btn");
+      const bar = document.getElementById("delete-repo-confirm-bar");
+      if (armBtn) armBtn.classList.remove("hidden");
+      if (bar) {
+        bar.classList.add("hidden");
+        bar.classList.remove("inline-flex");
+      }
+    }
+
+    document.addEventListener("DOMContentLoaded", () => {
+      const webhookCodeEl = document.getElementById("repo-raw-json-code");
+      if (webhookCodeEl && window.hljs && typeof window.hljs.highlightElement === "function") {
+        window.hljs.highlightElement(webhookCodeEl);
+      }
+    });
+  </script>
+{% endblock %}

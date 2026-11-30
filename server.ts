@@ -50,8 +50,10 @@ function ensurePipAvailable(bin: string): boolean {
 function resolvePythonBin(): string {
   const candidates = ['.venv/bin/python', 'python3.11', 'python3'];
   const pyEnv = buildPythonEnv();
+  const importCheck =
+    'from fastapi import FastAPI; from pydantic import BaseModel; import uvicorn, yaml, ldap3, itsdangerous, multipart, jinja2';
   for (const bin of candidates) {
-    const check = spawnSync(bin, ['-c', 'import fastapi, uvicorn, yaml, ldap3, itsdangerous'], {
+    const check = spawnSync(bin, ['-c', importCheck], {
       env: pyEnv,
       stdio: 'ignore',
     });
@@ -60,15 +62,16 @@ function resolvePythonBin(): string {
     }
   }
 
-  console.log('Python dependencies missing; installing into .py_deps from requirements.txt...');
+  console.log('Python dependencies missing or incomplete; reinstalling into .py_deps from requirements.txt...');
   const installerBin = 'python3.11';
   if (!ensurePipAvailable(installerBin)) {
     throw new Error('Failed to bootstrap pip for python3.11.');
   }
+  fs.rmSync(PY_DEPS_DIR, { recursive: true, force: true });
   fs.mkdirSync(PY_DEPS_DIR, { recursive: true });
   const install = spawnSync(
     installerBin,
-    ['-m', 'pip', 'install', '--break-system-packages', '-q', '--target', PY_DEPS_DIR, '-r', 'requirements.txt'],
+    ['-m', 'pip', 'install', '--break-system-packages', '--upgrade', '-q', '--target', PY_DEPS_DIR, '-r', 'requirements.txt'],
     { stdio: 'inherit' },
   );
   if (install.status !== 0) {

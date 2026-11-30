@@ -43,6 +43,16 @@
       </button>
     </form>
     <a
+      href="/executions/{{ record.id }}/logs/download"
+      download="foxpipe-{{ record.id }}.log"
+      class="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+    >
+      <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+      </svg>
+      <span>Download Logs</span>
+    </a>
+    <a
       href="/"
       class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
     >
@@ -64,7 +74,13 @@
         <span aria-hidden="true">·</span>
         <span>{{ record.event_name }}</span>
         <span aria-hidden="true">·</span>
-        <span>{{ record.project_namespace }}</span>
+        {% if execution_repo %}
+          <a href="/repositories/{{ execution_repo.id }}?tab=files" class="text-blue-700 dark:text-blue-400 hover:underline font-medium">
+            {{ execution_repo.name }} ({{ record.project_namespace }})
+          </a>
+        {% else %}
+          <span>{{ record.project_namespace }}</span>
+        {% endif %}
         <span aria-hidden="true">·</span>
         <span class="font-mono tabular-nums">{{ record.created_at | ts_fmt }}</span>
       </div>
@@ -321,6 +337,16 @@
       </div>
       <div class="flex items-center gap-3 shrink-0">
         <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{{ record.steps | length }} steps</span>
+        <a
+          href="/executions/{{ record.id }}/logs/download"
+          download="foxpipe-{{ record.id }}.log"
+          class="inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+        >
+          <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
+          </svg>
+          <span>Download Logs</span>
+        </a>
         <button
           type="button"
           onclick="toggleSectionCollapse('section-step-logs', this)"
@@ -341,6 +367,12 @@
               <div class="flex items-center gap-3">
                 <span class="font-mono tabular-nums text-xs text-slate-400 dark:text-slate-500">0{{ step.step_index }}</span>
                 <span class="text-sm font-semibold text-slate-900 dark:text-slate-100">{{ step.name }}</span>
+                {% if step.stage %}
+                  <span class="font-mono text-[11px] text-slate-500 dark:text-slate-400">[{{ step.stage }}]</span>
+                {% endif %}
+                {% if step.config_file %}
+                  <span class="font-mono text-[11px] text-slate-400 dark:text-slate-500">{{ step.config_file }}</span>
+                {% endif %}
                 {% if step.status == 'succeeded' %}
                   <span class="text-xs font-medium text-emerald-700 dark:text-emerald-400">Exit 0</span>
                 {% elif step.status == 'failed' %}

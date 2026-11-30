@@ -25,7 +25,7 @@ class ServerConfig:
 
 @dataclass(slots=True)
 class WebhookConfig:
-    """GitLab webhook verification and event filtering."""
+    """GitLab webhook & local Git hook listener verification and event filtering."""
 
     secret_token: str = ""
     allowed_events: list[str] = field(
@@ -33,6 +33,8 @@ class WebhookConfig:
     )
     allowed_repo_hosts: list[str] = field(default_factory=list)
     enable_local_simulator: bool = True
+    listen_webhooks: bool = True
+    listen_local_hooks: bool = True
 
 
 @dataclass(slots=True)
@@ -56,17 +58,23 @@ class DefaultScriptConfig:
 
 @dataclass(slots=True)
 class PipelineConfig:
-    """Temporary workspace, repository pipeline config, and background worker settings."""
+    """Temporary workspace, repository pipeline config, gitlab-ci-local, and worker settings."""
 
     temp_base_dir: str = "/tmp/gitlab_pipeline_workspaces"
-    repo_config_filename: str = ".pipeline.yml"
+    repo_config_filename: str = ".gitlab-ci.yml"
     fallback_config_filenames: list[str] = field(
-        default_factory=lambda: [".gitlab-pipeline.yml", "pipeline.yml"]
+        default_factory=lambda: [".pipeline.yml", ".gitlab-pipeline.yml", "pipeline.yml"]
     )
     default_scripts: list[DefaultScriptConfig] = field(default_factory=list)
     step_timeout_seconds: int = 300
     max_background_workers: int = 4
     secure_cleanup: bool = True
+    executor: str = "shell"  # "shell" | "auto" | "docker"
+    shell_isolation: bool = True
+    gitlab_ci_local_bin: str = ""
+    discover_subdirectories: bool = True
+    only_changed_directories: bool = False
+    subdir_cwd_mode: str = "repo_root"  # "repo_root" | "file_dir"
 
 
 @dataclass(slots=True)
@@ -212,6 +220,53 @@ def validate_logo_url(raw_url: str) -> str:
 
 SUPPORTED_DB_ENGINES = {"sqlite", "postgresql", "mariadb"}
 SUPPORTED_DB_SSL_MODES = {"disable", "allow", "prefer", "require", "verify-ca", "verify-full"}
+SUPPORTED_PIPELINE_EXECUTORS = {"shell", "auto", "docker"}
+SUPPORTED_SUBDIR_CWD_MODES = {"repo_root", "file_dir"}
+SUPPORTED_LISTENER_MODES = {"both", "webhooks", "local_hooks", "disabled"}
+
+
+def listener_flags_from_mode(mode: str) -> tuple[bool, bool]:
+    """Map listener mode name to (listen_webhooks, listen_local_hooks)."""
+    cleaned = (mode or "").strip().lower()
+    if cleaned == "webhooks":
+        return True, False
+    if cleaned == "local_hooks":
+        return False, True
+    if cleaned == "disabled":
+        return False, False
+    return True, True
+
+
+def listener_mode_from_flags(listen_webhooks: bool, listen_local_hooks: bool) -> str:
+    """Map (listen_webhooks, listen_local_hooks) booleans to canonical mode string."""
+    if listen_webhooks and listen_local_hooks:
+        return "both"
+    if listen_webhooks:
+        return "webhooks"
+    if listen_local_hooks:
+        return "local_hooks"
+    return "disabled"
+
+
+def describe_listener_mode(listen_webhooks: bool, listen_local_hooks: bool) -> str:
+    """Human-readable label for active webhook/local-hook listener state."""
+    if listen_webhooks and listen_local_hooks:
+        return "Webhooks + Local Hooks"
+    if listen_webhooks:
+        return "Webhooks Only"
+    if listen_local_hooks:
+        return "Local Hooks Only"
+    return "Disabled"
+
+
+def _normalize_executor(value: str) -> str:
+    cleaned = value.strip().lower()
+    return cleaned if cleaned in SUPPORTED_PIPELINE_EXECUTORS else "shell"
+
+
+def _normalize_subdir_cwd_mode(value: str) -> str:
+    cleaned = value.strip().lower()
+    return cleaned if cleaned in SUPPORTED_SUBDIR_CWD_MODES else "repo_root"
 
 
 def validate_database_vendor_config(
@@ -338,6 +393,24 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
             ],
             allowed_repo_hosts=[str(h) for h in wh_raw.get("allowed_repo_hosts", [])],
             enable_local_simulator=bool(wh_raw.get("enable_local_simulator", True)),
+            listen_webhooks=(
+                bool(wh_raw["listen_webhooks"])
+                if "listen_webhooks" in wh_raw
+                else (
+                    listener_flags_from_mode(str(wh_raw.get("listener_mode", "both")))[0]
+                    if "listener_mode" in wh_raw
+                    else True
+                )
+            ),
+            listen_local_hooks=(
+                bool(wh_raw["listen_local_hooks"])
+                if "listen_local_hooks" in wh_raw
+                else (
+                    listener_flags_from_mode(str(wh_raw.get("listener_mode", "both")))[1]
+                    if "listener_mode" in wh_raw
+                    else True
+                )
+            ),
         ),
         ssh=SSHConfig(
             private_key_path=str(ssh_raw.get("private_key_path", "keys/id_ed25519")),
@@ -348,14 +421,24 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
         ),
         pipeline=PipelineConfig(
             temp_base_dir=str(pipe_raw.get("temp_base_dir", "/tmp/gitlab_pipeline_workspaces")),
-            repo_config_filename=str(pipe_raw.get("repo_config_filename", ".pipeline.yml")),
+            repo_config_filename=str(pipe_raw.get("repo_config_filename", ".gitlab-ci.yml")),
             fallback_config_filenames=[
-                str(f) for f in pipe_raw.get("fallback_config_filenames", [".gitlab-pipeline.yml", "pipeline.yml"])
+                str(f)
+                for f in pipe_raw.get(
+                    "fallback_config_filenames",
+                    [".pipeline.yml", ".gitlab-pipeline.yml", "pipeline.yml"],
+                )
             ],
             default_scripts=default_scripts,
             step_timeout_seconds=int(pipe_raw.get("step_timeout_seconds", 300)),
             max_background_workers=max(1, int(pipe_raw.get("max_background_workers", 4))),
             secure_cleanup=bool(pipe_raw.get("secure_cleanup", True)),
+            executor=_normalize_executor(str(pipe_raw.get("executor", "shell"))),
+            shell_isolation=bool(pipe_raw.get("shell_isolation", True)),
+            gitlab_ci_local_bin=str(pipe_raw.get("gitlab_ci_local_bin", "")).strip(),
+            discover_subdirectories=bool(pipe_raw.get("discover_subdirectories", True)),
+            only_changed_directories=bool(pipe_raw.get("only_changed_directories", False)),
+            subdir_cwd_mode=_normalize_subdir_cwd_mode(str(pipe_raw.get("subdir_cwd_mode", "repo_root"))),
         ),
         database=DatabaseConfig(
             engine=raw_engine,
@@ -419,6 +502,8 @@ def save_config_to_yaml(config: AppConfig) -> None:
             "allowed_events": config.webhook.allowed_events,
             "allowed_repo_hosts": config.webhook.allowed_repo_hosts,
             "enable_local_simulator": config.webhook.enable_local_simulator,
+            "listen_webhooks": config.webhook.listen_webhooks,
+            "listen_local_hooks": config.webhook.listen_local_hooks,
         },
         "ssh": {
             "private_key_path": config.ssh.private_key_path,
@@ -437,6 +522,12 @@ def save_config_to_yaml(config: AppConfig) -> None:
             "step_timeout_seconds": config.pipeline.step_timeout_seconds,
             "max_background_workers": config.pipeline.max_background_workers,
             "secure_cleanup": config.pipeline.secure_cleanup,
+            "executor": config.pipeline.executor,
+            "shell_isolation": config.pipeline.shell_isolation,
+            "gitlab_ci_local_bin": config.pipeline.gitlab_ci_local_bin,
+            "discover_subdirectories": config.pipeline.discover_subdirectories,
+            "only_changed_directories": config.pipeline.only_changed_directories,
+            "subdir_cwd_mode": config.pipeline.subdir_cwd_mode,
         },
         "database": {
             "engine": config.database.engine,
@@ -513,7 +604,13 @@ def snapshot_execution_config(config: AppConfig, headers: dict[str, str] | None 
     if headers:
         for k, v in headers.items():
             lower_k = k.lower()
-            if lower_k in {"x-gitlab-event", "x-gitlab-event-uuid", "content-type"}:
+            if lower_k in {
+                "x-gitlab-event",
+                "x-gitlab-event-uuid",
+                "x-foxpipe-trigger-source",
+                "x-foxpipe-local-hook-type",
+                "content-type",
+            }:
                 safe_headers[k] = str(v)
 
     return {
@@ -524,6 +621,8 @@ def snapshot_execution_config(config: AppConfig, headers: dict[str, str] | None 
             "allowed_events": list(config.webhook.allowed_events),
             "allowed_repo_hosts": list(config.webhook.allowed_repo_hosts),
             "enable_local_simulator": config.webhook.enable_local_simulator,
+            "listen_webhooks": config.webhook.listen_webhooks,
+            "listen_local_hooks": config.webhook.listen_local_hooks,
         },
         "ssh": {
             "private_key_path": config.ssh.private_key_path,
@@ -542,6 +641,12 @@ def snapshot_execution_config(config: AppConfig, headers: dict[str, str] | None 
             "step_timeout_seconds": config.pipeline.step_timeout_seconds,
             "max_background_workers": config.pipeline.max_background_workers,
             "secure_cleanup": config.pipeline.secure_cleanup,
+            "executor": config.pipeline.executor,
+            "shell_isolation": config.pipeline.shell_isolation,
+            "gitlab_ci_local_bin": config.pipeline.gitlab_ci_local_bin,
+            "discover_subdirectories": config.pipeline.discover_subdirectories,
+            "only_changed_directories": config.pipeline.only_changed_directories,
+            "subdir_cwd_mode": config.pipeline.subdir_cwd_mode,
         },
         "headers": safe_headers,
     }
@@ -590,6 +695,12 @@ def restore_execution_config(base_config: AppConfig, snapshot: dict[str, Any] | 
             enable_local_simulator=bool(
                 wh_snap.get("enable_local_simulator", base_config.webhook.enable_local_simulator)
             ),
+            listen_webhooks=bool(
+                wh_snap.get("listen_webhooks", base_config.webhook.listen_webhooks)
+            ),
+            listen_local_hooks=bool(
+                wh_snap.get("listen_local_hooks", base_config.webhook.listen_local_hooks)
+            ),
         ),
         ssh=SSHConfig(
             private_key_path=str(ssh_snap.get("private_key_path", base_config.ssh.private_key_path)),
@@ -619,10 +730,186 @@ def restore_execution_config(base_config: AppConfig, snapshot: dict[str, Any] | 
                 pipe_snap.get("max_background_workers", base_config.pipeline.max_background_workers)
             ),
             secure_cleanup=bool(pipe_snap.get("secure_cleanup", base_config.pipeline.secure_cleanup)),
+            executor=_normalize_executor(
+                str(pipe_snap.get("executor", base_config.pipeline.executor))
+            ),
+            shell_isolation=bool(
+                pipe_snap.get("shell_isolation", base_config.pipeline.shell_isolation)
+            ),
+            gitlab_ci_local_bin=str(
+                pipe_snap.get("gitlab_ci_local_bin", base_config.pipeline.gitlab_ci_local_bin)
+            ).strip(),
+            discover_subdirectories=bool(
+                pipe_snap.get("discover_subdirectories", base_config.pipeline.discover_subdirectories)
+            ),
+            only_changed_directories=bool(
+                pipe_snap.get("only_changed_directories", base_config.pipeline.only_changed_directories)
+            ),
+            subdir_cwd_mode=_normalize_subdir_cwd_mode(
+                str(pipe_snap.get("subdir_cwd_mode", base_config.pipeline.subdir_cwd_mode))
+            ),
         ),
         database=base_config.database,
         logging=base_config.logging,
         auth=base_config.auth,
         branding=base_config.branding,
     )
+
+
+def apply_repository_config(base_config: AppConfig, repo: Any | None) -> AppConfig:
+    """Merge per-repository webhook, SSH, and pipeline overrides onto a cloned AppConfig."""
+    if repo is None:
+        return base_config
+
+    overrides = dict(getattr(repo, "config_overrides", {}) or {})
+
+    allowed_events = list(getattr(repo, "allowed_events", []) or [])
+    if not allowed_events:
+        allowed_events = list(base_config.webhook.allowed_events)
+
+    allowed_hosts = list(getattr(repo, "allowed_repo_hosts", []) or [])
+    if not allowed_hosts:
+        allowed_hosts = list(base_config.webhook.allowed_repo_hosts)
+
+    repo_secret = str(getattr(repo, "webhook_secret", "") or "")
+
+    # SSH overrides
+    ssh_private_key = str(overrides.get("ssh_private_key_path") or "").strip() or base_config.ssh.private_key_path
+    ssh_known_hosts = str(overrides.get("ssh_known_hosts_path") or "").strip() or base_config.ssh.known_hosts_path
+    ssh_strict = (
+        str(overrides.get("ssh_strict_host_key_checking") or "").strip().lower()
+        or base_config.ssh.strict_host_key_checking
+    )
+    if ssh_strict not in {"accept-new", "yes", "no"}:
+        ssh_strict = base_config.ssh.strict_host_key_checking
+
+    raw_depth = overrides.get("ssh_clone_depth")
+    clone_depth = (
+        max(0, min(1000, int(raw_depth)))
+        if raw_depth not in (None, "")
+        else base_config.ssh.clone_depth
+    )
+
+    raw_clone_timeout = overrides.get("ssh_clone_timeout_seconds")
+    clone_timeout = (
+        max(10, min(1800, int(raw_clone_timeout)))
+        if raw_clone_timeout not in (None, "")
+        else base_config.ssh.clone_timeout_seconds
+    )
+
+    # Pipeline overrides
+    repo_cfg_filename = (
+        str(overrides.get("repo_config_filename") or "").strip()
+        or base_config.pipeline.repo_config_filename
+    )
+
+    raw_fallbacks = overrides.get("fallback_config_filenames")
+    if isinstance(raw_fallbacks, list) and [str(f).strip() for f in raw_fallbacks if str(f).strip()]:
+        fallback_filenames = [str(f).strip() for f in raw_fallbacks if str(f).strip()]
+    else:
+        fallback_filenames = list(base_config.pipeline.fallback_config_filenames)
+
+    raw_executor = str(overrides.get("executor") or "").strip().lower()
+    executor = _normalize_executor(raw_executor) if raw_executor else base_config.pipeline.executor
+
+    raw_shell_iso = overrides.get("shell_isolation")
+    shell_isolation = (
+        bool(raw_shell_iso) if raw_shell_iso is not None else base_config.pipeline.shell_isolation
+    )
+
+    raw_discover = overrides.get("discover_subdirectories")
+    discover_subdirs = (
+        bool(raw_discover) if raw_discover is not None else base_config.pipeline.discover_subdirectories
+    )
+
+    raw_only_changed = overrides.get("only_changed_directories")
+    only_changed_dirs = (
+        bool(raw_only_changed)
+        if raw_only_changed is not None
+        else base_config.pipeline.only_changed_directories
+    )
+
+    raw_cwd_mode = str(overrides.get("subdir_cwd_mode") or "").strip().lower()
+    subdir_cwd_mode = (
+        _normalize_subdir_cwd_mode(raw_cwd_mode)
+        if raw_cwd_mode
+        else base_config.pipeline.subdir_cwd_mode
+    )
+
+    raw_step_timeout = overrides.get("step_timeout_seconds")
+    step_timeout = (
+        max(10, min(3600, int(raw_step_timeout)))
+        if raw_step_timeout not in (None, "")
+        else base_config.pipeline.step_timeout_seconds
+    )
+
+    raw_scripts = overrides.get("default_scripts")
+    if isinstance(raw_scripts, list) and raw_scripts:
+        default_scripts = [
+            DefaultScriptConfig(
+                name=str(item.get("name", "Pipeline Step")).strip() or "Pipeline Step",
+                command=str(item.get("command", "")).strip(),
+            )
+            for item in raw_scripts
+            if isinstance(item, dict) and str(item.get("command", "")).strip()
+        ]
+        if not default_scripts:
+            default_scripts = [
+                DefaultScriptConfig(name=s.name, command=s.command)
+                for s in base_config.pipeline.default_scripts
+            ]
+    else:
+        default_scripts = [
+            DefaultScriptConfig(name=s.name, command=s.command)
+            for s in base_config.pipeline.default_scripts
+        ]
+
+    raw_listen_wh = overrides.get("listen_webhooks")
+    listen_webhooks = (
+        bool(raw_listen_wh) if raw_listen_wh is not None else base_config.webhook.listen_webhooks
+    )
+    raw_listen_lh = overrides.get("listen_local_hooks")
+    listen_local_hooks = (
+        bool(raw_listen_lh) if raw_listen_lh is not None else base_config.webhook.listen_local_hooks
+    )
+
+    return AppConfig(
+        config_path=base_config.config_path,
+        server=base_config.server,
+        webhook=WebhookConfig(
+            secret_token=repo_secret or base_config.webhook.secret_token,
+            allowed_events=allowed_events,
+            allowed_repo_hosts=allowed_hosts,
+            enable_local_simulator=base_config.webhook.enable_local_simulator,
+            listen_webhooks=listen_webhooks,
+            listen_local_hooks=listen_local_hooks,
+        ),
+        ssh=SSHConfig(
+            private_key_path=ssh_private_key,
+            known_hosts_path=ssh_known_hosts,
+            strict_host_key_checking=ssh_strict,
+            clone_timeout_seconds=clone_timeout,
+            clone_depth=clone_depth,
+        ),
+        pipeline=PipelineConfig(
+            temp_base_dir=base_config.pipeline.temp_base_dir,
+            repo_config_filename=repo_cfg_filename,
+            fallback_config_filenames=fallback_filenames,
+            default_scripts=default_scripts,
+            step_timeout_seconds=step_timeout,
+            max_background_workers=base_config.pipeline.max_background_workers,
+            secure_cleanup=base_config.pipeline.secure_cleanup,
+            executor=executor,
+            shell_isolation=shell_isolation,
+            gitlab_ci_local_bin=base_config.pipeline.gitlab_ci_local_bin,
+            discover_subdirectories=discover_subdirs,
+            only_changed_directories=only_changed_dirs,
+            subdir_cwd_mode=subdir_cwd_mode,
+        ),
+        database=base_config.database,
+        logging=base_config.logging,
+        auth=base_config.auth,
+        branding=base_config.branding,
+    )
+
 

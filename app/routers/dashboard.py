@@ -2,38 +2,51 @@
 
 from __future__ import annotations
 
+import json
+import re
 import uuid
 from pathlib import Path
 from urllib.parse import quote_plus
 
 from fastapi import APIRouter, File, Form, HTTPException, Request, Response, UploadFile, status
-from fastapi.responses import HTMLResponse, RedirectResponse
+from fastapi.responses import HTMLResponse, PlainTextResponse, RedirectResponse
 from fastapi.templating import Jinja2Templates
 
 from app.auth import (
     AuthenticatedUser,
     authenticate_ldap,
     authenticate_local_admin,
+    can_access_execution,
     change_local_user_password,
     claim_local_admin,
     clear_session_cookie,
     create_csrf_token,
     create_local_user_account,
+    get_allowed_repository_ids,
     get_session_user,
+    has_repository_role,
+    is_global_admin,
     is_local_admin_claimed,
     remove_local_user_account,
     set_session_cookie,
     test_ldap_connection,
     toggle_local_user_status,
+    update_local_user_account,
     verify_csrf_token,
     verify_same_origin,
 )
 from app.config import (
     PROJECT_ROOT,
+    SUPPORTED_LISTENER_MODES,
+    SUPPORTED_PIPELINE_EXECUTORS,
+    SUPPORTED_SUBDIR_CWD_MODES,
     AppConfig,
     DatabaseConfig,
     DefaultScriptConfig,
+    describe_listener_mode,
     get_redacted_yaml_preview,
+    listener_flags_from_mode,
+    listener_mode_from_flags,
     save_config_to_yaml,
     validate_database_vendor_config,
     validate_ldap_server_uri,
@@ -133,11 +146,25 @@ def _require_user(request: Request) -> AuthenticatedUser | RedirectResponse:
     return RedirectResponse(url=f"/login?next={next_target}", status_code=status.HTTP_303_SEE_OTHER)
 
 
-def _get_shell_activity_context(request: Request) -> dict[str, object]:
+def _get_shell_activity_context(
+    request: Request,
+    user: AuthenticatedUser | None = None,
+) -> dict[str, object]:
     """Fetch last 10 webhook events and queue snapshot for the Recent Activity drawer."""
+    config = request.app.state.config
     repository = request.app.state.repository
     worker = getattr(request.app.state, "worker", None)
-    recent_activity = repository.list_executions(limit=10, offset=0)
+    active_user = user or get_session_user(request, config)
+    allowed_ids = (
+        get_allowed_repository_ids(active_user, config, repository)
+        if active_user is not None
+        else None
+    )
+    recent_activity = repository.list_executions(
+        limit=10,
+        offset=0,
+        allowed_repository_ids=allowed_ids,
+    )
     queue_snapshot = (
         worker.get_queue_snapshot()
         if worker is not None
@@ -159,6 +186,15 @@ def _require_post_auth_and_csrf(request: Request, csrf_token: str) -> Authentica
         raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Authentication required.")
     if not verify_csrf_token(csrf_token, max_age=config.auth.session_max_age_seconds):
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or expired form CSRF token.")
+    return user
+
+
+def _require_global_admin_post(request: Request, csrf_token: str) -> AuthenticatedUser:
+    user = _require_post_auth_and_csrf(request, csrf_token)
+    config = request.app.state.config
+    repository = request.app.state.repository
+    if not is_global_admin(user, config, repository):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrator role required.")
     return user
 
 
@@ -303,6 +339,7 @@ async def dashboard_home(
     status_filter: str = "all",
     event: str = "all",
     q: str = "",
+    repo_id: str = "",
     page: int = 1,
     notice: str = "",
     error: str = "",
@@ -315,6 +352,17 @@ async def dashboard_home(
 
     config = request.app.state.config
     repository = request.app.state.repository
+    global_admin = is_global_admin(auth_check, config, repository)
+    allowed_ids = get_allowed_repository_ids(auth_check, config, repository)
+    clean_repo_id = repo_id.strip()
+    if clean_repo_id and allowed_ids is not None and clean_repo_id not in allowed_ids:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to repository.")
+
+    managed_repos = repository.list_managed_repositories(
+        username_filter=None if global_admin else auth_check.username
+    )
+    repos_by_id = {r.id: r for r in managed_repos}
+    default_repo = next((r for r in managed_repos if r.is_default and r.is_active), None)
 
     per_page = 25
     safe_page = max(1, page)
@@ -326,10 +374,15 @@ async def dashboard_home(
         search=q,
         limit=per_page + 1,
         offset=offset,
+        repository_id=clean_repo_id,
+        allowed_repository_ids=allowed_ids,
     )
     has_next = len(executions) > per_page
     executions = executions[:per_page]
-    stats = repository.get_summary_stats()
+    stats = repository.get_summary_stats(
+        repository_id=clean_repo_id,
+        allowed_repository_ids=allowed_ids,
+    )
     db_info = repository.get_database_info()
 
     return templates.TemplateResponse(
@@ -350,16 +403,28 @@ async def dashboard_home(
             "executions": executions,
             "stats": stats,
             "db_info": db_info,
+            "managed_repos": managed_repos,
+            "repos_by_id": repos_by_id,
+            "default_repo_id": default_repo.id if default_repo else "",
+            "selected_repo_id": clean_repo_id,
             "status_filter": status_filter.lower(),
             "event_filter": event.lower(),
             "search_query": q,
             "page": safe_page,
             "has_next": has_next,
             "local_simulator_enabled": config.webhook.enable_local_simulator,
+            "listen_webhooks": config.webhook.listen_webhooks,
+            "listen_local_hooks": config.webhook.listen_local_hooks,
+            "listener_mode": listener_mode_from_flags(
+                config.webhook.listen_webhooks, config.webhook.listen_local_hooks
+            ),
+            "listener_label": describe_listener_mode(
+                config.webhook.listen_webhooks, config.webhook.listen_local_hooks
+            ),
             "notice": notice,
             "error": error,
             "rerun_id": rerun_id,
-            **_get_shell_activity_context(request),
+            **_get_shell_activity_context(request, auth_check),
         },
     )
 
@@ -368,6 +433,7 @@ async def dashboard_home(
 async def statistics_view(
     request: Request,
     days: str = "all",
+    repo_id: str = "",
 ) -> Response:
     """Render visual pipeline statistics, trend charts, and repository/user analytics."""
     auth_check = _require_user(request)
@@ -376,7 +442,24 @@ async def statistics_view(
 
     config = request.app.state.config
     repository = request.app.state.repository
-    records = repository.list_executions(limit=500, offset=0)
+    global_admin = is_global_admin(auth_check, config, repository)
+    allowed_ids = get_allowed_repository_ids(auth_check, config, repository)
+    clean_repo_id = repo_id.strip()
+    if clean_repo_id and allowed_ids is not None and clean_repo_id not in allowed_ids:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to repository.")
+
+    managed_repos = repository.list_managed_repositories(
+        username_filter=None if global_admin else auth_check.username
+    )
+    default_repo = next((r for r in managed_repos if r.is_default and r.is_active), None)
+    selected_repo = repository.get_managed_repository(clean_repo_id) if clean_repo_id else None
+
+    records = repository.list_executions(
+        limit=500,
+        offset=0,
+        repository_id=clean_repo_id,
+        allowed_repository_ids=allowed_ids,
+    )
     stats = compute_pipeline_statistics(records, days=days)
     db_info = repository.get_database_info()
 
@@ -396,8 +479,12 @@ async def statistics_view(
             "branding": config.branding,
             "auth_enabled": config.auth.enabled,
             "stats": stats,
+            "managed_repos": managed_repos,
+            "default_repo_id": default_repo.id if default_repo else "",
+            "selected_repo_id": clean_repo_id,
+            "selected_repo": selected_repo,
             "db_info": db_info,
-            **_get_shell_activity_context(request),
+            **_get_shell_activity_context(request, auth_check),
         },
     )
 
@@ -415,8 +502,19 @@ async def execution_detail(request: Request, execution_id: str) -> Response:
     record = repository.get_execution(execution_id)
     if not record:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Execution record not found.")
+    if not can_access_execution(auth_check, record.repository_id, config, repository):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to execution.")
 
-    recent_ids = [r.id for r in repository.list_executions(limit=200, offset=0)]
+    allowed_ids = get_allowed_repository_ids(auth_check, config, repository)
+    recent_ids = [
+        r.id
+        for r in repository.list_executions(
+            limit=200,
+            offset=0,
+            repository_id=record.repository_id,
+            allowed_repository_ids=allowed_ids,
+        )
+    ]
     newer_execution_id: str | None = None
     older_execution_id: str | None = None
     if record.id in recent_ids:
@@ -426,8 +524,17 @@ async def execution_detail(request: Request, execution_id: str) -> Response:
         if pos + 1 < len(recent_ids):
             older_execution_id = recent_ids[pos + 1]
 
+    execution_repo = repository.get_managed_repository(record.repository_id) if record.repository_id else None
     sorted_variables = sorted(record.variables.items(), key=lambda item: item[0])
     db_info = repository.get_database_info()
+
+    crumbs = [{"label": config.branding.brand_name, "href": "/"}]
+    if execution_repo is not None:
+        crumbs.append({"label": "Repositories", "href": "/repositories"})
+        crumbs.append({"label": execution_repo.name, "href": f"/repositories/{execution_repo.id}?tab=executions"})
+    else:
+        crumbs.append({"label": "Executions", "href": "/"})
+    crumbs.append({"label": record.id, "href": f"/executions/{record.id}"})
 
     return templates.TemplateResponse(
         request,
@@ -437,20 +544,115 @@ async def execution_detail(request: Request, execution_id: str) -> Response:
             "csrf_token": create_csrf_token(auth_check.username),
             "active_nav": "executions",
             "page_title": f"Run {record.id}",
-            "breadcrumbs": [
-                {"label": config.branding.brand_name, "href": "/"},
-                {"label": "Executions", "href": "/"},
-                {"label": record.id, "href": f"/executions/{record.id}"},
-            ],
+            "breadcrumbs": crumbs,
             "app_title": config.server.app_title,
             "branding": config.branding,
             "auth_enabled": config.auth.enabled,
             "record": record,
+            "execution_repo": execution_repo,
             "newer_execution_id": newer_execution_id,
             "older_execution_id": older_execution_id,
             "sorted_variables": sorted_variables,
             "db_info": db_info,
-            **_get_shell_activity_context(request),
+            **_get_shell_activity_context(request, auth_check),
+        },
+    )
+
+
+def _build_execution_log_export(record: object, request: Request) -> str:
+    """Format an execution's raw step stdout/stderr or live stream output into a downloadable .log file."""
+    ref_label = record.tag_name or (f"MR !{record.mr_iid}" if record.mr_iid else record.branch_name or "default")
+    trigger_actor = record.triggered_by_name + (
+        f" (@{record.triggered_by_username})" if record.triggered_by_username else ""
+    )
+    lines: list[str] = [
+        "# foxpipe execution log export",
+        f"Execution ID: {record.id}",
+        f"Status:       {record.status.value}",
+        f"Event:        {record.event_name} ({record.object_kind})",
+        f"Repository:   {record.project_namespace or record.project_name}",
+        f"Remote URL:   {record.git_ssh_url or '—'}",
+        f"Reference:    {ref_label}",
+        f"Commit SHA:   {record.commit_sha or '—'}",
+        f"Triggered By: {trigger_actor}",
+        f"Config Src:   {record.pipeline_config_source or '—'}",
+        f"Created At:   {record.created_at or '—'}",
+        f"Started At:   {record.started_at or '—'}",
+        f"Finished At:  {record.finished_at or '—'}",
+        f"Clone Time:   {_format_duration(record.clone_duration_ms)}",
+        f"Total Time:   {_format_duration(record.total_duration_ms)}",
+        f"Cleanup OK:   {record.cleanup_verified}",
+    ]
+    if record.error_message:
+        lines.append(f"Error:        {record.error_message}")
+    lines.append("")
+
+    if record.steps:
+        for step in record.steps:
+            step_idx = int(step.get("step_index") or 0)
+            step_name = str(step.get("name") or "Step")
+            step_status = str(step.get("status") or "unknown")
+            exit_code = step.get("exit_code")
+            duration_ms = int(step.get("duration_ms") or 0)
+            lines.append(
+                f"=== [Step {step_idx:02d}] {step_name} | status={step_status} | "
+                f"exit_code={exit_code if exit_code is not None else 'n/a'} | "
+                f"duration={_format_duration(duration_ms)} ==="
+            )
+            cmd = str(step.get("command") or "")
+            if cmd:
+                lines.append(f"$ {cmd}")
+            stdout = str(step.get("stdout") or "")
+            stderr = str(step.get("stderr") or "")
+            if stdout:
+                lines.append(stdout.rstrip("\n"))
+            if stderr:
+                lines.append("--- stderr ---")
+                lines.append(stderr.rstrip("\n"))
+            if not stdout and not stderr:
+                lines.append("(no output)")
+            lines.append("")
+    else:
+        broker = getattr(request.app.state, "log_broker", None)
+        stream_chunks = broker.read_since(record.id, after_seq=0).get("chunks", []) if broker else []
+        if stream_chunks:
+            lines.append("=== Live Execution Log Stream ===")
+            for chunk in stream_chunks:
+                ts = chunk.get("ts", "--:--:--")
+                stream_name = chunk.get("stream", "stdout")
+                text = chunk.get("text", "")
+                lines.append(f"[{ts}] [{stream_name}] {text}")
+            lines.append("")
+        else:
+            lines.append("No pipeline step logs recorded for this execution.")
+            lines.append("")
+
+    return "\n".join(lines)
+
+
+@router.get("/executions/{execution_id}/logs/download")
+async def download_execution_logs(request: Request, execution_id: str) -> Response:
+    """Export the raw pipeline execution log output as a downloadable .log file."""
+    auth_check = _require_user(request)
+    if isinstance(auth_check, RedirectResponse):
+        return auth_check
+
+    config = request.app.state.config
+    repository = request.app.state.repository
+    record = repository.get_execution(execution_id)
+    if not record:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Execution record not found.")
+    if not can_access_execution(auth_check, record.repository_id, config, repository):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
+
+    safe_id = re.sub(r"[^A-Za-z0-9._-]", "_", record.id)
+    content = _build_execution_log_export(record, request)
+    return PlainTextResponse(
+        content=content,
+        media_type="text/plain; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="foxpipe-{safe_id}.log"',
+            "Cache-Control": "no-store",
         },
     )
 
@@ -464,11 +666,25 @@ async def rerun_execution_form(
 ) -> RedirectResponse:
     """Trigger an exact-config re-run from the dashboard history table or detail page."""
     user = _require_post_auth_and_csrf(request, csrf_token)
+    config = request.app.state.config
+    repository = request.app.state.repository
     try:
+        orig = repository.get_execution(execution_id)
+        if orig and orig.repository_id and not has_repository_role(user, orig.repository_id, "operator", config, repository):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Insufficient repository permissions.")
+        elif orig and not orig.repository_id and not can_access_execution(user, "", config, repository):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
+
         new_record = rerun_execution_by_id(request, execution_id, requested_by=user.username)
         if target == "detail":
             return RedirectResponse(
                 url=f"/executions/{new_record.id}",
+                status_code=status.HTTP_303_SEE_OTHER,
+            )
+        if target == "repository" and new_record.repository_id:
+            return RedirectResponse(
+                url=f"/repositories/{new_record.repository_id}?tab=executions&notice="
+                + quote_plus(f"Re-run {new_record.id} queued from {execution_id}."),
                 status_code=status.HTTP_303_SEE_OTHER,
             )
         msg = f"Re-run {new_record.id} queued from {execution_id} with original build configuration."
@@ -522,6 +738,19 @@ async def configuration_view(
     db_info = repository.get_database_info()
     ssh_status = get_ssh_key_status(config)
     local_users = repository.list_local_users()
+    all_repos = repository.list_managed_repositories()
+    repos_lookup = {r.id: r for r in all_repos}
+    user_repo_map: dict[str, list[dict[str, str]]] = {}
+    for lu in local_users:
+        memberships = repository.get_user_repository_memberships(lu.username)
+        user_repo_map[lu.username.lower()] = [
+            {
+                "repo_id": m.repository_id,
+                "repo_name": repos_lookup[m.repository_id].name if m.repository_id in repos_lookup else m.repository_id,
+                "role": m.role,
+            }
+            for m in memberships
+        ]
 
     data_dir = config.resolve_path(config.database.allowed_dir)
     available_dbs: list[str] = []
@@ -574,12 +803,19 @@ async def configuration_view(
             "available_dbs": available_dbs,
             "ssh_status": ssh_status,
             "local_users": local_users,
+            "user_repo_map": user_repo_map,
             "active_section": active_sec,
+            "listener_mode": listener_mode_from_flags(
+                config.webhook.listen_webhooks, config.webhook.listen_local_hooks
+            ),
+            "listener_label": describe_listener_mode(
+                config.webhook.listen_webhooks, config.webhook.listen_local_hooks
+            ),
             "default_scripts_text": default_scripts_text,
             "config_yaml_text": get_redacted_yaml_preview(config),
             "notice": notice,
             "error": error,
-            **_get_shell_activity_context(request),
+            **_get_shell_activity_context(request, auth_check),
         },
     )
 
@@ -595,7 +831,7 @@ async def save_branding_configuration(
     logo_file: UploadFile | None = File(None),
 ) -> RedirectResponse:
     """Update customizable brand name, login subtitle, and custom logo (upload or URL)."""
-    user = _require_post_auth_and_csrf(request, csrf_token)
+    user = _require_global_admin_post(request, csrf_token)
     config = request.app.state.config
 
     try:
@@ -661,7 +897,7 @@ async def add_local_user_endpoint(
     confirm_password: str = Form(...),
 ) -> RedirectResponse:
     """Create a new local user with salted scrypt password hash."""
-    actor = _require_post_auth_and_csrf(request, csrf_token)
+    actor = _require_global_admin_post(request, csrf_token)
     repository = request.app.state.repository
     try:
         if password != confirm_password:
@@ -695,7 +931,7 @@ async def reset_local_user_password_endpoint(
     confirm_password: str = Form(...),
 ) -> RedirectResponse:
     """Update password for an existing local user."""
-    actor = _require_post_auth_and_csrf(request, csrf_token)
+    actor = _require_global_admin_post(request, csrf_token)
     repository = request.app.state.repository
     try:
         if new_password != confirm_password:
@@ -713,6 +949,67 @@ async def reset_local_user_password_endpoint(
         )
 
 
+@router.post("/config/security/users/{target_username}/edit")
+async def edit_local_user_endpoint(
+    request: Request,
+    target_username: str,
+    csrf_token: str = Form(...),
+    display_name: str = Form(""),
+    email: str = Form(""),
+    role: str = Form("operator"),
+    is_active: str = Form("1"),
+    new_password: str = Form(""),
+    confirm_password: str = Form(""),
+) -> RedirectResponse:
+    """Edit display name, email, role, active state, and optionally password for a local user."""
+    actor = _require_global_admin_post(request, csrf_token)
+    config = request.app.state.config
+    repository = request.app.state.repository
+    try:
+        active_flag = is_active.strip().lower() in {"1", "true", "on", "yes", "active"}
+        updated = update_local_user_account(
+            username=target_username,
+            display_name=display_name,
+            email=email,
+            role=role,
+            actor_username=actor.username,
+            config=config,
+            repository=repository,
+            new_password=new_password,
+            confirm_password=confirm_password,
+            is_active=active_flag,
+        )
+        get_logger().info(
+            "Local user '%s' edited by '%s' (role=%s, active=%s).",
+            updated.username,
+            actor.username,
+            updated.role,
+            updated.is_active,
+        )
+        resp = RedirectResponse(
+            url="/config?section=security&notice=" + quote_plus(f"Updated local user '{updated.username}'."),
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+        if actor.auth_source == "local" and actor.username.lower() == updated.username.lower():
+            set_session_cookie(
+                resp,
+                request,
+                AuthenticatedUser(
+                    username=updated.username,
+                    display_name=updated.display_name,
+                    email=updated.email,
+                    auth_source="local",
+                ),
+                config.auth.session_max_age_seconds,
+            )
+        return resp
+    except Exception as exc:
+        return RedirectResponse(
+            url="/config?section=security&error=" + quote_plus(str(exc)),
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+
+
 @router.post("/config/security/users/{target_username}/toggle")
 async def toggle_local_user_endpoint(
     request: Request,
@@ -720,7 +1017,7 @@ async def toggle_local_user_endpoint(
     csrf_token: str = Form(...),
 ) -> RedirectResponse:
     """Enable or disable a local user account."""
-    actor = _require_post_auth_and_csrf(request, csrf_token)
+    actor = _require_global_admin_post(request, csrf_token)
     config = request.app.state.config
     repository = request.app.state.repository
     try:
@@ -745,7 +1042,7 @@ async def delete_local_user_endpoint(
     csrf_token: str = Form(...),
 ) -> RedirectResponse:
     """Delete a local user account."""
-    actor = _require_post_auth_and_csrf(request, csrf_token)
+    actor = _require_global_admin_post(request, csrf_token)
     config = request.app.state.config
     repository = request.app.state.repository
     try:
@@ -773,14 +1070,25 @@ async def save_general_configuration(
     allowed_events: str = Form(""),
     allowed_repo_hosts: str = Form(""),
     enable_local_simulator: str = Form(""),
+    listener_mode: str = Form(""),
+    listen_webhooks: str = Form(""),
+    listen_local_hooks: str = Form(""),
+    webhook_listener_form_present: str = Form(""),
     ssh_private_key_path: str = Form(...),
     ssh_known_hosts_path: str = Form("keys/known_hosts"),
     strict_host_key_checking: str = Form("accept-new"),
     clone_timeout_seconds: int = Form(120),
     clone_depth: int = Form(50),
     temp_base_dir: str = Form(...),
-    repo_config_filename: str = Form(".pipeline.yml"),
+    repo_config_filename: str = Form(".gitlab-ci.yml"),
     fallback_config_filenames: str = Form(""),
+    pipeline_executor: str = Form("shell"),
+    shell_isolation: str = Form(""),
+    gitlab_ci_local_bin: str = Form(""),
+    discover_subdirectories: str = Form(""),
+    only_changed_directories: str = Form(""),
+    subdir_cwd_mode: str = Form("repo_root"),
+    pipeline_form_present: str = Form(""),
     step_timeout_seconds: int = Form(300),
     max_background_workers: int = Form(4),
     secure_cleanup: str = Form(""),
@@ -790,7 +1098,7 @@ async def save_general_configuration(
     wal_mode: str = Form(""),
 ) -> RedirectResponse:
     """Validate and persist editable server, webhook, SSH, pipeline, and logging settings."""
-    user = _require_post_auth_and_csrf(request, csrf_token)
+    user = _require_global_admin_post(request, csrf_token)
     config = request.app.state.config
     safe_sec = _safe_section(active_section)
 
@@ -836,6 +1144,16 @@ async def save_general_configuration(
         config.webhook.allowed_events = [e.strip() for e in allowed_events.split(",") if e.strip()]
         config.webhook.allowed_repo_hosts = [h.strip() for h in allowed_repo_hosts.split(",") if h.strip()]
         config.webhook.enable_local_simulator = enable_local_simulator == "on"
+        clean_listener_mode = listener_mode.strip().lower()
+        if clean_listener_mode:
+            if clean_listener_mode not in SUPPORTED_LISTENER_MODES:
+                raise ValueError("Listener mode must be both, webhooks, local_hooks, or disabled.")
+            lw, llh = listener_flags_from_mode(clean_listener_mode)
+            config.webhook.listen_webhooks = lw
+            config.webhook.listen_local_hooks = llh
+        elif webhook_listener_form_present == "1":
+            config.webhook.listen_webhooks = listen_webhooks == "on"
+            config.webhook.listen_local_hooks = listen_local_hooks == "on"
 
         config.ssh.private_key_path = safe_key_path
         config.ssh.known_hosts_path = safe_hosts_path
@@ -843,11 +1161,36 @@ async def save_general_configuration(
         config.ssh.clone_timeout_seconds = max(10, min(3600, int(clone_timeout_seconds)))
         config.ssh.clone_depth = max(0, min(1000, int(clone_depth)))
 
+        clean_executor = pipeline_executor.strip().lower() or "shell"
+        if clean_executor not in SUPPORTED_PIPELINE_EXECUTORS:
+            raise ValueError("Pipeline executor must be shell, auto, or docker.")
+
+        clean_cwd_mode = subdir_cwd_mode.strip().lower() or "repo_root"
+        if clean_cwd_mode not in SUPPORTED_SUBDIR_CWD_MODES:
+            raise ValueError("Subdirectory working directory mode must be repo_root or file_dir.")
+
         config.pipeline.temp_base_dir = clean_temp
-        config.pipeline.repo_config_filename = repo_config_filename.strip() or ".pipeline.yml"
+        config.pipeline.repo_config_filename = repo_config_filename.strip() or ".gitlab-ci.yml"
         config.pipeline.fallback_config_filenames = [
             f.strip() for f in fallback_config_filenames.split(",") if f.strip()
         ]
+        config.pipeline.executor = clean_executor
+        has_pipeline_form = pipeline_form_present == "1"
+        config.pipeline.shell_isolation = (
+            shell_isolation == "on" if has_pipeline_form else config.pipeline.shell_isolation
+        )
+        config.pipeline.discover_subdirectories = (
+            discover_subdirectories == "on"
+            if has_pipeline_form
+            else config.pipeline.discover_subdirectories
+        )
+        config.pipeline.only_changed_directories = (
+            only_changed_directories == "on"
+            if has_pipeline_form
+            else config.pipeline.only_changed_directories
+        )
+        config.pipeline.subdir_cwd_mode = clean_cwd_mode
+        config.pipeline.gitlab_ci_local_bin = gitlab_ci_local_bin.strip()
         config.pipeline.step_timeout_seconds = max(10, min(7200, int(step_timeout_seconds)))
         config.pipeline.max_background_workers = max(1, min(32, int(max_background_workers)))
         config.pipeline.secure_cleanup = secure_cleanup == "on"
@@ -897,7 +1240,7 @@ async def save_ldap_configuration(
     timeout_seconds: int = Form(10),
 ) -> RedirectResponse:
     """Update modifiable authentication and LDAP configuration from the GUI."""
-    user = _require_post_auth_and_csrf(request, csrf_token)
+    user = _require_global_admin_post(request, csrf_token)
     config = request.app.state.config
 
     try:
@@ -944,7 +1287,7 @@ async def save_ldap_configuration(
 @router.post("/config/ldap/test")
 async def test_ldap_endpoint(request: Request, csrf_token: str = Form(...)) -> RedirectResponse:
     """Test reachability of the configured LDAP directory server."""
-    _require_post_auth_and_csrf(request, csrf_token)
+    _require_global_admin_post(request, csrf_token)
     config = request.app.state.config
     ok, message = test_ldap_connection(config)
     param = "notice" if ok else "error"
@@ -970,7 +1313,7 @@ async def switch_database_endpoint(
     action: str = Form("switch"),
 ) -> RedirectResponse:
     """Test connection or switch the active audit database vendor (SQLite default, PostgreSQL, or MariaDB)."""
-    user = _require_post_auth_and_csrf(request, csrf_token)
+    user = _require_global_admin_post(request, csrf_token)
     config = request.app.state.config
     repository = request.app.state.repository
 
@@ -1067,7 +1410,7 @@ async def switch_database_endpoint(
 @router.post("/config/ssh-key")
 async def generate_ssh_key_endpoint(request: Request, csrf_token: str = Form(...)) -> RedirectResponse:
     """Generate an Ed25519 SSH deploy key at the configured ssh.private_key_path."""
-    _require_post_auth_and_csrf(request, csrf_token)
+    _require_global_admin_post(request, csrf_token)
     config = request.app.state.config
     try:
         generate_ssh_keypair(config)
@@ -1121,5 +1464,187 @@ async def logs_view(
             "limit": safe_limit,
             "db_info": db_info,
             **_get_shell_activity_context(request),
+        },
+    )
+
+
+def _extract_git_host(git_url: str) -> str:
+    cleaned = (git_url or "").strip()
+    if not cleaned:
+        return ""
+    if "://" in cleaned:
+        rest = cleaned.split("://", 1)[1].split("/", 1)[0]
+        return rest.rsplit("@", 1)[-1].split(":", 1)[0].lower()
+    if "@" in cleaned and ":" in cleaned:
+        return cleaned.split("@", 1)[1].split(":", 1)[0].lower()
+    return ""
+
+
+@router.get("/webhooks/debugger", response_class=HTMLResponse)
+async def webhook_debugger_view(
+    request: Request,
+    execution_id: str = "",
+    event: str = "all",
+    q: str = "",
+    repo_id: str = "",
+) -> Response:
+    """Render the Webhook Debugger inspecting raw GitLab JSON payloads and config diagnostics."""
+    auth_check = _require_user(request)
+    if isinstance(auth_check, RedirectResponse):
+        return auth_check
+
+    config = request.app.state.config
+    repository = request.app.state.repository
+    global_admin = is_global_admin(auth_check, config, repository)
+    allowed_ids = get_allowed_repository_ids(auth_check, config, repository)
+    clean_repo_id = repo_id.strip()
+    if clean_repo_id and allowed_ids is not None and clean_repo_id not in allowed_ids:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied to repository.")
+
+    managed_repos = repository.list_managed_repositories(
+        username_filter=None if global_admin else auth_check.username
+    )
+    default_repo = next((r for r in managed_repos if r.is_default and r.is_active), None)
+    executions = repository.list_executions(
+        event_kind=event,
+        search=q,
+        limit=50,
+        offset=0,
+        repository_id=clean_repo_id,
+        allowed_repository_ids=allowed_ids,
+    )
+
+    selected_record = None
+    missing_requested_id = ""
+    if execution_id.strip():
+        cand = repository.get_execution(execution_id.strip())
+        if cand is None:
+            missing_requested_id = execution_id.strip()
+        elif not can_access_execution(auth_check, cand.repository_id, config, repository):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
+        else:
+            selected_record = cand
+    if selected_record is None and executions:
+        selected_record = executions[0]
+
+    raw_payload_pretty = "{}"
+    raw_payload_compact = "{}"
+    payload_bytes = 2
+    payload_lines = 1
+    captured_headers: dict[str, str] = {}
+    diagnostics: dict[str, object] = {}
+
+    if selected_record is not None:
+        payload_obj = selected_record.raw_payload if isinstance(selected_record.raw_payload, dict) else {}
+        raw_payload_pretty = json.dumps(payload_obj, indent=2, ensure_ascii=False)
+        raw_payload_compact = json.dumps(payload_obj, separators=(",", ":"), ensure_ascii=False)
+        payload_bytes = len(raw_payload_compact.encode("utf-8"))
+        payload_lines = raw_payload_pretty.count("\n") + 1
+
+        snapshot = selected_record.config_snapshot if isinstance(selected_record.config_snapshot, dict) else {}
+        raw_headers = snapshot.get("headers") if isinstance(snapshot.get("headers"), dict) else {}
+        captured_headers = {str(k): str(v) for k, v in raw_headers.items()}
+
+        allowed_events = config.webhook.allowed_events
+        allowed_lower = {e.lower() for e in allowed_events}
+        ev_candidates = {
+            selected_record.event_name.lower(),
+            selected_record.object_kind.lower(),
+        }
+        if not allowed_events:
+            event_status = ("allowed", "All webhook events permitted (allowed_events is empty)")
+        elif ev_candidates & allowed_lower:
+            event_status = ("allowed", f"Matched allowed_events ({selected_record.event_name})")
+        else:
+            event_status = ("mismatch", f"'{selected_record.event_name}' is not in current allowed_events")
+
+        remote_host = _extract_git_host(selected_record.git_ssh_url)
+        allowed_hosts = config.webhook.allowed_repo_hosts
+        if not allowed_hosts:
+            host_status = ("allowed", "All repository hosts permitted")
+        elif remote_host and remote_host in {h.lower() for h in allowed_hosts}:
+            host_status = ("allowed", f"Host '{remote_host}' matches allowed_repo_hosts")
+        else:
+            host_status = ("mismatch", f"Host '{remote_host or 'unknown'}' not in allowed_repo_hosts")
+
+        diagnostics = {
+            "event_status": event_status[0],
+            "event_detail": event_status[1],
+            "host_status": host_status[0],
+            "host_detail": host_status[1],
+            "remote_host": remote_host,
+            "variable_count": len(selected_record.variables),
+            "top_level_keys": sorted(payload_obj.keys()),
+        }
+
+    db_info = repository.get_database_info()
+
+    return templates.TemplateResponse(
+        request,
+        "webhook_debugger.html",
+        {
+            "current_user": auth_check,
+            "csrf_token": create_csrf_token(auth_check.username),
+            "active_nav": "debugger",
+            "page_title": "Webhook Debugger",
+            "breadcrumbs": [
+                {"label": config.branding.brand_name, "href": "/"},
+                {"label": "Webhook Debugger", "href": "/webhooks/debugger"},
+            ],
+            "app_title": config.server.app_title,
+            "branding": config.branding,
+            "auth_enabled": config.auth.enabled,
+            "executions": executions,
+            "managed_repos": managed_repos,
+            "default_repo_id": default_repo.id if default_repo else "",
+            "selected_repo_id": clean_repo_id,
+            "selected_record": selected_record,
+            "missing_requested_id": missing_requested_id,
+            "raw_payload_pretty": raw_payload_pretty,
+            "raw_payload_compact": raw_payload_compact,
+            "payload_bytes": payload_bytes,
+            "payload_lines": payload_lines,
+            "captured_headers": captured_headers,
+            "diagnostics": diagnostics,
+            "event_filter": event.lower(),
+            "search_query": q,
+            "local_simulator_enabled": config.webhook.enable_local_simulator,
+            "listen_webhooks": config.webhook.listen_webhooks,
+            "listen_local_hooks": config.webhook.listen_local_hooks,
+            "listener_mode": listener_mode_from_flags(
+                config.webhook.listen_webhooks, config.webhook.listen_local_hooks
+            ),
+            "listener_label": describe_listener_mode(
+                config.webhook.listen_webhooks, config.webhook.listen_local_hooks
+            ),
+            "db_info": db_info,
+            **_get_shell_activity_context(request, auth_check),
+        },
+    )
+
+
+@router.get("/webhooks/debugger/{execution_id}/payload.json")
+async def download_webhook_payload_json(request: Request, execution_id: str) -> Response:
+    """Download the captured raw GitLab JSON payload for a webhook execution."""
+    auth_check = _require_user(request)
+    if isinstance(auth_check, RedirectResponse):
+        return auth_check
+
+    config = request.app.state.config
+    repository = request.app.state.repository
+    record = repository.get_execution(execution_id)
+    if not record:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Execution record not found.")
+    if not can_access_execution(auth_check, record.repository_id, config, repository):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Access denied.")
+
+    safe_id = re.sub(r"[^A-Za-z0-9._-]", "_", record.id)
+    payload_obj = record.raw_payload if isinstance(record.raw_payload, dict) else {}
+    return PlainTextResponse(
+        content=json.dumps(payload_obj, indent=2, ensure_ascii=False) + "\n",
+        media_type="application/json; charset=utf-8",
+        headers={
+            "Content-Disposition": f'attachment; filename="webhook-{safe_id}.json"',
+            "Cache-Control": "no-store",
         },
     )

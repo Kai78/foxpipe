@@ -12,6 +12,7 @@ from app.database import create_repository
 from app.log_stream import ExecutionLogBroker
 from app.logging_config import configure_logging, get_logger
 from app.routers.dashboard import router as dashboard_router
+from app.routers.repositories import router as repositories_router
 from app.routers.webhook import router as webhook_router
 from app.worker import PipelineWorkerManager
 
@@ -57,6 +58,7 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
     application.mount("/static", StaticFiles(directory=str(STATIC_DIR)), name="static")
     application.include_router(webhook_router)
     application.include_router(dashboard_router)
+    application.include_router(repositories_router)
 
     return application
 

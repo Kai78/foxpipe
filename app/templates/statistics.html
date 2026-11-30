@@ -19,16 +19,43 @@
       </p>
     </div>
 
-    <div class="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg self-start sm:self-auto" role="group" aria-label="Statistics timeframe">
-      {% set timeframes = [('all', 'All Time'), ('7', 'Last 7 Days'), ('30', 'Last 30 Days')] %}
-      {% for key, label in timeframes %}
+    <div class="flex flex-wrap items-center gap-3 self-start sm:self-auto">
+      {% if managed_repos %}
+        <form method="get" action="/statistics" class="inline-flex items-center gap-2">
+          <input type="hidden" name="days" value="{{ stats.days }}" />
+          <label for="stats-repo-filter" class="sr-only">Filter by repository</label>
+          <select
+            id="stats-repo-filter"
+            name="repo_id"
+            onchange="this.form.submit()"
+            class="px-3 py-1.5 text-xs font-medium bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-800 dark:text-slate-200"
+          >
+            <option value="">All Repositories</option>
+            {% for mr in managed_repos %}
+              <option value="{{ mr.id }}" {% if selected_repo_id == mr.id %}selected{% endif %}>{{ mr.name }}{% if mr.is_default %} (Default){% endif %}</option>
+            {% endfor %}
+          </select>
+        </form>
+      {% endif %}
+      {% if selected_repo %}
         <a
-          href="/statistics?days={{ key }}"
-          class="px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 {% if stats.days == key %}bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100{% endif %}"
+          href="/repositories/{{ selected_repo.id }}?tab=statistics"
+          class="px-3 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap"
         >
-          {{ label }}
+          Open Repo Workspace &rarr;
         </a>
-      {% endfor %}
+      {% endif %}
+      <div class="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg" role="group" aria-label="Statistics timeframe">
+        {% set timeframes = [('all', 'All Time'), ('7', 'Last 7 Days'), ('30', 'Last 30 Days')] %}
+        {% for key, label in timeframes %}
+          <a
+            href="/statistics?days={{ key }}{% if selected_repo_id %}&repo_id={{ selected_repo_id | urlencode }}{% endif %}"
+            class="px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 {% if stats.days == key %}bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100{% endif %}"
+          >
+            {{ label }}
+          </a>
+        {% endfor %}
+      </div>
     </div>
   </div>
 

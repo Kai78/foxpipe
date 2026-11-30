@@ -1,0 +1,109 @@
+/* Highlight.js GitHub Light & Dark adaptive theme for foxpipe */
+pre code.hljs {
+  display: block;
+  overflow-x: auto;
+  padding: 0;
+  background: transparent;
+}
+
+/* Light mode (GitHub Light tokens) */
+html:not(.dark) .hljs {
+  color: #1e293b;
+  background: transparent;
+}
+html:not(.dark) .hljs-doctag,
+html:not(.dark) .hljs-keyword,
+html:not(.dark) .hljs-meta .hljs-keyword,
+html:not(.dark) .hljs-template-tag,
+html:not(.dark) .hljs-template-variable,
+html:not(.dark) .hljs-type,
+html:not(.dark) .hljs-variable.language_ {
+  color: #cf222e;
+}
+html:not(.dark) .hljs-title,
+html:not(.dark) .hljs-title.class_,
+html:not(.dark) .hljs-title.function_ {
+  color: #8250df;
+}
+html:not(.dark) .hljs-attr,
+html:not(.dark) .hljs-attribute,
+html:not(.dark) .hljs-literal,
+html:not(.dark) .hljs-meta,
+html:not(.dark) .hljs-number,
+html:not(.dark) .hljs-operator,
+html:not(.dark) .hljs-variable {
+  color: #0550ae;
+}
+html:not(.dark) .hljs-regexp,
+html:not(.dark) .hljs-string,
+html:not(.dark) .hljs-meta .hljs-string {
+  color: #0a3069;
+}
+html:not(.dark) .hljs-built_in,
+html:not(.dark) .hljs-symbol {
+  color: #953800;
+}
+html:not(.dark) .hljs-comment,
+html:not(.dark) .hljs-code,
+html:not(.dark) .hljs-formula {
+  color: #6e7781;
+}
+html:not(.dark) .hljs-name,
+html:not(.dark) .hljs-quote,
+html:not(.dark) .hljs-selector-tag {
+  color: #116329;
+}
+html:not(.dark) .hljs-punctuation {
+  color: #64748b;
+}
+
+/* Dark mode (GitHub Dark tokens) */
+html.dark .hljs {
+  color: #e2e8f0;
+  background: transparent;
+}
+html.dark .hljs-doctag,
+html.dark .hljs-keyword,
+html.dark .hljs-meta .hljs-keyword,
+html.dark .hljs-template-tag,
+html.dark .hljs-template-variable,
+html.dark .hljs-type,
+html.dark .hljs-variable.language_ {
+  color: #ff7b72;
+}
+html.dark .hljs-title,
+html.dark .hljs-title.class_,
+html.dark .hljs-title.function_ {
+  color: #d2a8ff;
+}
+html.dark .hljs-attr,
+html.dark .hljs-attribute,
+html.dark .hljs-literal,
+html.dark .hljs-meta,
+html.dark .hljs-number,
+html.dark .hljs-operator,
+html.dark .hljs-variable {
+  color: #79c0ff;
+}
+html.dark .hljs-regexp,
+html.dark .hljs-string,
+html.dark .hljs-meta .hljs-string {
+  color: #a5d6ff;
+}
+html.dark .hljs-built_in,
+html.dark .hljs-symbol {
+  color: #ffa657;
+}
+html.dark .hljs-comment,
+html.dark .hljs-code,
+html.dark .hljs-formula {
+  color: #8b949e;
+}
+html.dark .hljs-name,
+html.dark .hljs-quote,
+html.dark .hljs-selector-tag {
+  color: #7ee787;
+}
+html.dark .hljs-punctuation {
+  color: #94a3b8;
+}

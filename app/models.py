@@ -205,6 +205,8 @@ class PipelineStepResult:
     stderr: str
     duration_ms: int
     status: str
+    stage: str = ""
+    config_file: str = ""
 
 
 @dataclass(slots=True)
@@ -219,6 +221,38 @@ class LocalUserRecord:
     is_active: bool
     created_at: str
     updated_at: str
+
+
+@dataclass(slots=True)
+class ManagedRepository:
+    """Registered Git repository with per-repo configuration, webhook secrets, and access control."""
+
+    id: str
+    slug: str
+    name: str
+    namespace: str
+    description: str
+    git_url: str
+    default_branch: str = "main"
+    is_active: bool = True
+    is_default: bool = False
+    webhook_secret: str = ""
+    allowed_events: list[str] = field(default_factory=list)
+    allowed_repo_hosts: list[str] = field(default_factory=list)
+    config_overrides: dict[str, Any] = field(default_factory=dict)
+    created_at: str = ""
+    updated_at: str = ""
+
+
+@dataclass(slots=True)
+class RepositoryUserAccess:
+    """Associates a local user account with a managed repository and role."""
+
+    repository_id: str
+    username: str
+    role: str = "operator"  # "viewer" | "operator" | "maintainer" | "admin"
+    added_by: str = ""
+    created_at: str = ""
 
 
 @dataclass(slots=True)
@@ -260,6 +294,7 @@ class ExecutionRecord:
     finished_at: str | None = None
     config_snapshot: dict[str, Any] = field(default_factory=dict)
     rerun_of_id: str = ""
+    repository_id: str = ""
 
     @staticmethod
     def utc_now_iso() -> str:

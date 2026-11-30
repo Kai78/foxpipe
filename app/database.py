@@ -13,7 +13,13 @@ from pathlib import Path
 from typing import Any
 
 from app.config import AppConfig
-from app.models import ExecutionRecord, ExecutionStatus, LocalUserRecord
+from app.models import (
+    ExecutionRecord,
+    ExecutionStatus,
+    LocalUserRecord,
+    ManagedRepository,
+    RepositoryUserAccess,
+)
 
 SCHEMA_SQL = """
 CREATE TABLE IF NOT EXISTS pipeline_executions (
@@ -49,6 +55,7 @@ CREATE TABLE IF NOT EXISTS pipeline_executions (
     raw_payload_json TEXT NOT NULL DEFAULT '{}',
     config_snapshot_json TEXT NOT NULL DEFAULT '{}',
     rerun_of_id TEXT NOT NULL DEFAULT '',
+    repository_id TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL,
     started_at TEXT,
     finished_at TEXT
@@ -58,6 +65,7 @@ CREATE INDEX IF NOT EXISTS idx_executions_created_at ON pipeline_executions (cre
 CREATE INDEX IF NOT EXISTS idx_executions_status ON pipeline_executions (status);
 CREATE INDEX IF NOT EXISTS idx_executions_object_kind ON pipeline_executions (object_kind);
 CREATE INDEX IF NOT EXISTS idx_executions_branch ON pipeline_executions (branch_name);
+CREATE INDEX IF NOT EXISTS idx_executions_repository_id ON pipeline_executions (repository_id);
 
 CREATE TABLE IF NOT EXISTS auth_settings (
     key TEXT PRIMARY KEY,
@@ -75,6 +83,37 @@ CREATE TABLE IF NOT EXISTS local_users (
     created_at TEXT NOT NULL,
     updated_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS managed_repositories (
+    id TEXT PRIMARY KEY,
+    slug TEXT NOT NULL UNIQUE,
+    name TEXT NOT NULL,
+    namespace TEXT NOT NULL DEFAULT '',
+    description TEXT NOT NULL DEFAULT '',
+    git_url TEXT NOT NULL,
+    default_branch TEXT NOT NULL DEFAULT 'main',
+    is_active INTEGER NOT NULL DEFAULT 1,
+    is_default INTEGER NOT NULL DEFAULT 0,
+    webhook_secret TEXT NOT NULL DEFAULT '',
+    allowed_events_json TEXT NOT NULL DEFAULT '[]',
+    allowed_repo_hosts_json TEXT NOT NULL DEFAULT '[]',
+    config_overrides_json TEXT NOT NULL DEFAULT '{}',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_managed_repos_slug ON managed_repositories (slug);
+
+CREATE TABLE IF NOT EXISTS repository_users (
+    repository_id TEXT NOT NULL,
+    username TEXT NOT NULL,
+    role TEXT NOT NULL DEFAULT 'operator',
+    added_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    PRIMARY KEY (repository_id, username)
+);
+
+CREATE INDEX IF NOT EXISTS idx_repo_users_username ON repository_users (username);
 """
 
 
@@ -105,11 +144,17 @@ class AbstractAuditRepository(ABC):
         search: str = "",
         limit: int = 50,
         offset: int = 0,
+        repository_id: str = "",
+        allowed_repository_ids: list[str] | None = None,
     ) -> list[ExecutionRecord]:
-        """Query execution history with filtering and search."""
+        """Query execution history with filtering, search, and repository scoping."""
 
     @abstractmethod
-    def get_summary_stats(self) -> dict[str, Any]:
+    def get_summary_stats(
+        self,
+        repository_id: str = "",
+        allowed_repository_ids: list[str] | None = None,
+    ) -> dict[str, Any]:
         """Compute aggregate dashboard KPIs."""
 
     @abstractmethod
@@ -152,6 +197,17 @@ class AbstractAuditRepository(ABC):
         """Update a local user's password hash."""
 
     @abstractmethod
+    def update_local_user(
+        self,
+        username: str,
+        display_name: str,
+        email: str,
+        role: str,
+        is_active: bool | None = None,
+    ) -> bool:
+        """Update a local user's profile attributes (display name, email, role, active state)."""
+
+    @abstractmethod
     def set_local_user_active(self, username: str, is_active: bool) -> bool:
         """Enable or disable a local user account."""
 
@@ -162,6 +218,62 @@ class AbstractAuditRepository(ABC):
     @abstractmethod
     def has_any_local_user(self) -> bool:
         """Return True if at least one local user exists."""
+
+    @abstractmethod
+    def list_managed_repositories(self, username_filter: str | None = None) -> list[ManagedRepository]:
+        """Return registered repositories (optionally filtered to those assigned to username_filter)."""
+
+    @abstractmethod
+    def get_managed_repository(self, repo_id: str) -> ManagedRepository | None:
+        """Retrieve a managed repository by ID."""
+
+    @abstractmethod
+    def get_managed_repository_by_slug(self, slug: str) -> ManagedRepository | None:
+        """Retrieve a managed repository by URL slug."""
+
+    @abstractmethod
+    def find_managed_repository_for_webhook(self, namespace: str, git_url: str) -> ManagedRepository | None:
+        """Match an active managed repository by namespace or Git remote URL."""
+
+    @abstractmethod
+    def create_managed_repository(self, repo: ManagedRepository) -> ManagedRepository:
+        """Persist a new managed repository."""
+
+    @abstractmethod
+    def update_managed_repository(self, repo: ManagedRepository) -> bool:
+        """Update an existing managed repository."""
+
+    @abstractmethod
+    def delete_managed_repository(self, repo_id: str) -> bool:
+        """Delete a managed repository and its user assignments."""
+
+    @abstractmethod
+    def get_default_managed_repository(self, username_filter: str | None = None) -> ManagedRepository | None:
+        """Return the active default managed repository, optionally scoped to username_filter."""
+
+    @abstractmethod
+    def set_default_managed_repository(self, repo_id: str | None) -> bool:
+        """Mark one repository as the default repository (or clear all if repo_id is empty/None)."""
+
+    @abstractmethod
+    def list_repository_users(self, repository_id: str) -> list[RepositoryUserAccess]:
+        """List users assigned to a repository."""
+
+    @abstractmethod
+    def get_user_repository_memberships(self, username: str) -> list[RepositoryUserAccess]:
+        """List all repository assignments for a given username."""
+
+    @abstractmethod
+    def upsert_repository_user(self, access: RepositoryUserAccess) -> None:
+        """Assign or update a user's role on a repository."""
+
+    @abstractmethod
+    def remove_repository_user(self, repository_id: str, username: str) -> bool:
+        """Remove a user's assignment from a repository."""
+
+    @abstractmethod
+    def get_repository_execution_counts(self) -> dict[str, dict[str, Any]]:
+        """Aggregate run counts and last activity timestamp per repository_id."""
 
 
 class SQLiteAuditRepository(AbstractAuditRepository):
@@ -201,6 +313,22 @@ class SQLiteAuditRepository(AbstractAuditRepository):
                     conn.execute(
                         "ALTER TABLE pipeline_executions ADD COLUMN rerun_of_id TEXT NOT NULL DEFAULT ''"
                     )
+                if "repository_id" not in cols:
+                    conn.execute(
+                        "ALTER TABLE pipeline_executions ADD COLUMN repository_id TEXT NOT NULL DEFAULT ''"
+                    )
+                    conn.execute(
+                        "CREATE INDEX IF NOT EXISTS idx_executions_repository_id ON pipeline_executions (repository_id)"
+                    )
+
+                repo_cols = {
+                    row["name"]
+                    for row in conn.execute("PRAGMA table_info(managed_repositories)").fetchall()
+                }
+                if "is_default" not in repo_cols:
+                    conn.execute(
+                        "ALTER TABLE managed_repositories ADD COLUMN is_default INTEGER NOT NULL DEFAULT 0"
+                    )
 
                 user_cnt_row = conn.execute("SELECT COUNT(*) AS cnt FROM local_users").fetchone()
                 if user_cnt_row and int(user_cnt_row["cnt"]) == 0:
@@ -238,7 +366,7 @@ class SQLiteAuditRepository(AbstractAuditRepository):
             changed_files_json, commits_json, variables_json, steps_json,
             pipeline_config_source, temp_workspace_path, cleanup_verified,
             clone_duration_ms, total_duration_ms, error_message, raw_payload_json,
-            config_snapshot_json, rerun_of_id,
+            config_snapshot_json, rerun_of_id, repository_id,
             created_at, started_at, finished_at
         ) VALUES (
             ?, ?, ?, ?, ?, ?,
@@ -248,7 +376,7 @@ class SQLiteAuditRepository(AbstractAuditRepository):
             ?, ?, ?, ?,
             ?, ?, ?,
             ?, ?, ?, ?,
-            ?, ?,
+            ?, ?, ?,
             ?, ?, ?
         )
         """
@@ -285,6 +413,7 @@ class SQLiteAuditRepository(AbstractAuditRepository):
             json.dumps(record.raw_payload),
             json.dumps(record.config_snapshot),
             record.rerun_of_id,
+            record.repository_id,
             record.created_at,
             record.started_at,
             record.finished_at,
@@ -347,9 +476,23 @@ class SQLiteAuditRepository(AbstractAuditRepository):
         search: str = "",
         limit: int = 50,
         offset: int = 0,
+        repository_id: str = "",
+        allowed_repository_ids: list[str] | None = None,
     ) -> list[ExecutionRecord]:
+        if allowed_repository_ids is not None and len(allowed_repository_ids) == 0:
+            return []
+
         clauses: list[str] = []
         params: list[Any] = []
+
+        if repository_id.strip():
+            clauses.append("repository_id = ?")
+            params.append(repository_id.strip())
+
+        if allowed_repository_ids is not None:
+            placeholders = ", ".join("?" for _ in allowed_repository_ids)
+            clauses.append(f"repository_id IN ({placeholders})")
+            params.extend(allowed_repository_ids)
 
         norm_status = status.strip().lower()
         if norm_status and norm_status != "all":
@@ -386,8 +529,26 @@ class SQLiteAuditRepository(AbstractAuditRepository):
 
         return [self._row_to_record(row) for row in rows]
 
-    def get_summary_stats(self) -> dict[str, Any]:
-        sql = """
+    def get_summary_stats(
+        self,
+        repository_id: str = "",
+        allowed_repository_ids: list[str] | None = None,
+    ) -> dict[str, Any]:
+        if allowed_repository_ids is not None and len(allowed_repository_ids) == 0:
+            return {"total": 0, "succeeded": 0, "failed": 0, "active": 0, "avg_duration_ms": 0}
+
+        clauses: list[str] = []
+        params: list[Any] = []
+        if repository_id.strip():
+            clauses.append("repository_id = ?")
+            params.append(repository_id.strip())
+        if allowed_repository_ids is not None:
+            placeholders = ", ".join("?" for _ in allowed_repository_ids)
+            clauses.append(f"repository_id IN ({placeholders})")
+            params.extend(allowed_repository_ids)
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+
+        sql = f"""
         SELECT
             COUNT(*) AS total,
             SUM(CASE WHEN status = 'succeeded' THEN 1 ELSE 0 END) AS succeeded,
@@ -395,10 +556,11 @@ class SQLiteAuditRepository(AbstractAuditRepository):
             SUM(CASE WHEN status IN ('queued', 'cloning', 'running') THEN 1 ELSE 0 END) AS active,
             AVG(CASE WHEN total_duration_ms > 0 THEN total_duration_ms END) AS avg_duration_ms
         FROM pipeline_executions
+        {where_sql}
         """
         with self._lock:
             with self._connect() as conn:
-                row = conn.execute(sql).fetchone()
+                row = conn.execute(sql, params).fetchone()
 
         total = int(row["total"] or 0) if row else 0
         succeeded = int(row["succeeded"] or 0) if row else 0
@@ -504,6 +666,36 @@ class SQLiteAuditRepository(AbstractAuditRepository):
                 conn.commit()
                 return cur.rowcount > 0
 
+    def update_local_user(
+        self,
+        username: str,
+        display_name: str,
+        email: str,
+        role: str,
+        is_active: bool | None = None,
+    ) -> bool:
+        now = ExecutionRecord.utc_now_iso()
+        with self._lock:
+            with self._connect() as conn:
+                if is_active is None:
+                    sql = """
+                    UPDATE local_users
+                    SET display_name = ?, email = ?, role = ?, updated_at = ?
+                    WHERE LOWER(username) = LOWER(?)
+                    """
+                    cur = conn.execute(sql, (display_name, email, role, now, username.strip()))
+                else:
+                    sql = """
+                    UPDATE local_users
+                    SET display_name = ?, email = ?, role = ?, is_active = ?, updated_at = ?
+                    WHERE LOWER(username) = LOWER(?)
+                    """
+                    cur = conn.execute(
+                        sql, (display_name, email, role, 1 if is_active else 0, now, username.strip())
+                    )
+                conn.commit()
+                return cur.rowcount > 0
+
     def set_local_user_active(self, username: str, is_active: bool) -> bool:
         now = ExecutionRecord.utc_now_iso()
         sql = "UPDATE local_users SET is_active = ?, updated_at = ? WHERE LOWER(username) = LOWER(?)"
@@ -514,10 +706,11 @@ class SQLiteAuditRepository(AbstractAuditRepository):
                 return cur.rowcount > 0
 
     def delete_local_user(self, username: str) -> bool:
-        sql = "DELETE FROM local_users WHERE LOWER(username) = LOWER(?)"
+        cleaned = username.strip()
         with self._lock:
             with self._connect() as conn:
-                cur = conn.execute(sql, (username.strip(),))
+                conn.execute("DELETE FROM repository_users WHERE LOWER(username) = LOWER(?)", (cleaned,))
+                cur = conn.execute("DELETE FROM local_users WHERE LOWER(username) = LOWER(?)", (cleaned,))
                 conn.commit()
                 return cur.rowcount > 0
 
@@ -527,6 +720,260 @@ class SQLiteAuditRepository(AbstractAuditRepository):
             with self._connect() as conn:
                 row = conn.execute(sql).fetchone()
         return bool(row and int(row["cnt"]) > 0)
+
+    def list_managed_repositories(self, username_filter: str | None = None) -> list[ManagedRepository]:
+        with self._lock:
+            with self._connect() as conn:
+                if username_filter is not None:
+                    sql = """
+                    SELECT r.* FROM managed_repositories r
+                    INNER JOIN repository_users ru ON ru.repository_id = r.id
+                    WHERE LOWER(ru.username) = LOWER(?)
+                    ORDER BY LOWER(r.name) ASC, r.created_at DESC
+                    """
+                    rows = conn.execute(sql, (username_filter.strip(),)).fetchall()
+                else:
+                    sql = "SELECT * FROM managed_repositories ORDER BY LOWER(name) ASC, created_at DESC"
+                    rows = conn.execute(sql).fetchall()
+        return [self._row_to_managed_repo(dict(row)) for row in rows]
+
+    def get_managed_repository(self, repo_id: str) -> ManagedRepository | None:
+        sql = "SELECT * FROM managed_repositories WHERE id = ?"
+        with self._lock:
+            with self._connect() as conn:
+                row = conn.execute(sql, (repo_id.strip(),)).fetchone()
+        return self._row_to_managed_repo(dict(row)) if row else None
+
+    def get_managed_repository_by_slug(self, slug: str) -> ManagedRepository | None:
+        sql = "SELECT * FROM managed_repositories WHERE LOWER(slug) = LOWER(?)"
+        with self._lock:
+            with self._connect() as conn:
+                row = conn.execute(sql, (slug.strip(),)).fetchone()
+        return self._row_to_managed_repo(dict(row)) if row else None
+
+    def find_managed_repository_for_webhook(self, namespace: str, git_url: str) -> ManagedRepository | None:
+        clean_ns = namespace.strip().lower()
+        clean_url = _normalize_git_url_for_match(git_url)
+        repos = self.list_managed_repositories()
+        for repo in repos:
+            if not repo.is_active:
+                continue
+            if clean_url and _normalize_git_url_for_match(repo.git_url) == clean_url:
+                return repo
+        for repo in repos:
+            if not repo.is_active:
+                continue
+            if clean_ns and repo.namespace.strip().lower() == clean_ns:
+                return repo
+        return None
+
+    def create_managed_repository(self, repo: ManagedRepository) -> ManagedRepository:
+        now = ExecutionRecord.utc_now_iso()
+        repo.created_at = repo.created_at or now
+        repo.updated_at = repo.updated_at or now
+        if not repo.is_active:
+            repo.is_default = False
+        sql = """
+        INSERT INTO managed_repositories (
+            id, slug, name, namespace, description, git_url, default_branch, is_active, is_default,
+            webhook_secret, allowed_events_json, allowed_repo_hosts_json, config_overrides_json,
+            created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """
+        params = (
+            repo.id,
+            repo.slug,
+            repo.name,
+            repo.namespace,
+            repo.description,
+            repo.git_url,
+            repo.default_branch,
+            1 if repo.is_active else 0,
+            1 if repo.is_default else 0,
+            repo.webhook_secret,
+            json.dumps(repo.allowed_events),
+            json.dumps(repo.allowed_repo_hosts),
+            json.dumps(repo.config_overrides),
+            repo.created_at,
+            repo.updated_at,
+        )
+        with self._lock:
+            with self._connect() as conn:
+                if repo.is_default:
+                    conn.execute("UPDATE managed_repositories SET is_default = 0")
+                conn.execute(sql, params)
+                conn.commit()
+        return repo
+
+    def update_managed_repository(self, repo: ManagedRepository) -> bool:
+        repo.updated_at = ExecutionRecord.utc_now_iso()
+        if not repo.is_active:
+            repo.is_default = False
+        sql = """
+        UPDATE managed_repositories SET
+            slug = ?, name = ?, namespace = ?, description = ?, git_url = ?,
+            default_branch = ?, is_active = ?, is_default = ?, webhook_secret = ?,
+            allowed_events_json = ?, allowed_repo_hosts_json = ?, config_overrides_json = ?,
+            updated_at = ?
+        WHERE id = ?
+        """
+        params = (
+            repo.slug,
+            repo.name,
+            repo.namespace,
+            repo.description,
+            repo.git_url,
+            repo.default_branch,
+            1 if repo.is_active else 0,
+            1 if repo.is_default else 0,
+            repo.webhook_secret,
+            json.dumps(repo.allowed_events),
+            json.dumps(repo.allowed_repo_hosts),
+            json.dumps(repo.config_overrides),
+            repo.updated_at,
+            repo.id,
+        )
+        with self._lock:
+            with self._connect() as conn:
+                if repo.is_default:
+                    conn.execute("UPDATE managed_repositories SET is_default = 0 WHERE id != ?", (repo.id,))
+                cur = conn.execute(sql, params)
+                conn.commit()
+                return cur.rowcount > 0
+
+    def delete_managed_repository(self, repo_id: str) -> bool:
+        with self._lock:
+            with self._connect() as conn:
+                conn.execute("DELETE FROM repository_users WHERE repository_id = ?", (repo_id,))
+                cur = conn.execute("DELETE FROM managed_repositories WHERE id = ?", (repo_id,))
+                conn.commit()
+                return cur.rowcount > 0
+
+    def get_default_managed_repository(self, username_filter: str | None = None) -> ManagedRepository | None:
+        with self._lock:
+            with self._connect() as conn:
+                if username_filter is not None:
+                    sql = """
+                    SELECT r.* FROM managed_repositories r
+                    INNER JOIN repository_users ru ON ru.repository_id = r.id
+                    WHERE r.is_default = 1 AND r.is_active = 1 AND LOWER(ru.username) = LOWER(?)
+                    LIMIT 1
+                    """
+                    row = conn.execute(sql, (username_filter.strip(),)).fetchone()
+                else:
+                    sql = "SELECT * FROM managed_repositories WHERE is_default = 1 AND is_active = 1 LIMIT 1"
+                    row = conn.execute(sql).fetchone()
+        return self._row_to_managed_repo(dict(row)) if row else None
+
+    def set_default_managed_repository(self, repo_id: str | None) -> bool:
+        now = ExecutionRecord.utc_now_iso()
+        clean_id = (repo_id or "").strip()
+        with self._lock:
+            with self._connect() as conn:
+                if not clean_id:
+                    conn.execute("UPDATE managed_repositories SET is_default = 0")
+                    conn.commit()
+                    return True
+                exists = conn.execute("SELECT id FROM managed_repositories WHERE id = ?", (clean_id,)).fetchone()
+                if not exists:
+                    return False
+                conn.execute("UPDATE managed_repositories SET is_default = 0")
+                cur = conn.execute(
+                    "UPDATE managed_repositories SET is_default = 1, updated_at = ? WHERE id = ?",
+                    (now, clean_id),
+                )
+                conn.commit()
+                return cur.rowcount > 0
+
+    def list_repository_users(self, repository_id: str) -> list[RepositoryUserAccess]:
+        sql = "SELECT * FROM repository_users WHERE repository_id = ? ORDER BY LOWER(username) ASC"
+        with self._lock:
+            with self._connect() as conn:
+                rows = conn.execute(sql, (repository_id,)).fetchall()
+        return [self._row_to_repo_user(dict(row)) for row in rows]
+
+    def get_user_repository_memberships(self, username: str) -> list[RepositoryUserAccess]:
+        sql = "SELECT * FROM repository_users WHERE LOWER(username) = LOWER(?) ORDER BY repository_id ASC"
+        with self._lock:
+            with self._connect() as conn:
+                rows = conn.execute(sql, (username.strip(),)).fetchall()
+        return [self._row_to_repo_user(dict(row)) for row in rows]
+
+    def upsert_repository_user(self, access: RepositoryUserAccess) -> None:
+        now = ExecutionRecord.utc_now_iso()
+        access.created_at = access.created_at or now
+        sql = """
+        INSERT INTO repository_users (repository_id, username, role, added_by, created_at)
+        VALUES (?, ?, ?, ?, ?)
+        ON CONFLICT(repository_id, username) DO UPDATE SET role = excluded.role, added_by = excluded.added_by
+        """
+        with self._lock:
+            with self._connect() as conn:
+                conn.execute(sql, (access.repository_id, access.username, access.role, access.added_by, access.created_at))
+                conn.commit()
+
+    def remove_repository_user(self, repository_id: str, username: str) -> bool:
+        sql = "DELETE FROM repository_users WHERE repository_id = ? AND LOWER(username) = LOWER(?)"
+        with self._lock:
+            with self._connect() as conn:
+                cur = conn.execute(sql, (repository_id, username.strip()))
+                conn.commit()
+                return cur.rowcount > 0
+
+    def get_repository_execution_counts(self) -> dict[str, dict[str, Any]]:
+        sql = """
+        SELECT
+            repository_id,
+            COUNT(*) AS total,
+            SUM(CASE WHEN status = 'succeeded' THEN 1 ELSE 0 END) AS succeeded,
+            SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed,
+            MAX(created_at) AS last_run_at
+        FROM pipeline_executions
+        WHERE repository_id != ''
+        GROUP BY repository_id
+        """
+        with self._lock:
+            with self._connect() as conn:
+                rows = conn.execute(sql).fetchall()
+        out: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            out[str(row["repository_id"])] = {
+                "total": int(row["total"] or 0),
+                "succeeded": int(row["succeeded"] or 0),
+                "failed": int(row["failed"] or 0),
+                "last_run_at": str(row["last_run_at"] or ""),
+            }
+        return out
+
+    @staticmethod
+    def _row_to_managed_repo(row: dict[str, Any]) -> ManagedRepository:
+        return ManagedRepository(
+            id=str(row["id"]),
+            slug=str(row["slug"]),
+            name=str(row["name"]),
+            namespace=str(row.get("namespace") or ""),
+            description=str(row.get("description") or ""),
+            git_url=str(row["git_url"]),
+            default_branch=str(row.get("default_branch") or "main"),
+            is_active=bool(row.get("is_active", 1)),
+            is_default=bool(row.get("is_default", 0)),
+            webhook_secret=str(row.get("webhook_secret") or ""),
+            allowed_events=json.loads(row.get("allowed_events_json") or "[]"),
+            allowed_repo_hosts=json.loads(row.get("allowed_repo_hosts_json") or "[]"),
+            config_overrides=json.loads(row.get("config_overrides_json") or "{}"),
+            created_at=str(row.get("created_at") or ""),
+            updated_at=str(row.get("updated_at") or ""),
+        )
+
+    @staticmethod
+    def _row_to_repo_user(row: dict[str, Any]) -> RepositoryUserAccess:
+        return RepositoryUserAccess(
+            repository_id=str(row["repository_id"]),
+            username=str(row["username"]),
+            role=str(row.get("role") or "operator"),
+            added_by=str(row.get("added_by") or ""),
+            created_at=str(row.get("created_at") or ""),
+        )
 
     @staticmethod
     def _row_to_local_user(row: sqlite3.Row) -> LocalUserRecord:
@@ -546,6 +993,7 @@ class SQLiteAuditRepository(AbstractAuditRepository):
         row_keys = row.keys()
         snapshot_raw = row["config_snapshot_json"] if "config_snapshot_json" in row_keys else "{}"
         rerun_of_raw = row["rerun_of_id"] if "rerun_of_id" in row_keys else ""
+        repo_id_raw = row["repository_id"] if "repository_id" in row_keys else ""
         return ExecutionRecord(
             id=row["id"],
             status=ExecutionStatus(row["status"]),
@@ -582,6 +1030,7 @@ class SQLiteAuditRepository(AbstractAuditRepository):
             finished_at=row["finished_at"],
             config_snapshot=json.loads(snapshot_raw or "{}"),
             rerun_of_id=rerun_of_raw or "",
+            repository_id=repo_id_raw or "",
         )
 
 
@@ -620,6 +1069,7 @@ POSTGRES_STATEMENTS = [
         raw_payload_json TEXT NOT NULL DEFAULT '{}',
         config_snapshot_json TEXT NOT NULL DEFAULT '{}',
         rerun_of_id TEXT NOT NULL DEFAULT '',
+        repository_id TEXT NOT NULL DEFAULT '',
         created_at TEXT NOT NULL,
         started_at TEXT,
         finished_at TEXT
@@ -631,6 +1081,8 @@ POSTGRES_STATEMENTS = [
     "CREATE INDEX IF NOT EXISTS idx_executions_branch ON pipeline_executions (branch_name)",
     "ALTER TABLE pipeline_executions ADD COLUMN IF NOT EXISTS config_snapshot_json TEXT NOT NULL DEFAULT '{}'",
     "ALTER TABLE pipeline_executions ADD COLUMN IF NOT EXISTS rerun_of_id TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE pipeline_executions ADD COLUMN IF NOT EXISTS repository_id TEXT NOT NULL DEFAULT ''",
+    "CREATE INDEX IF NOT EXISTS idx_executions_repository_id ON pipeline_executions (repository_id)",
     """
     CREATE TABLE IF NOT EXISTS auth_settings (
         key TEXT PRIMARY KEY,
@@ -650,6 +1102,38 @@ POSTGRES_STATEMENTS = [
         updated_at TEXT NOT NULL
     )
     """,
+    """
+    CREATE TABLE IF NOT EXISTS managed_repositories (
+        id TEXT PRIMARY KEY,
+        slug TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        namespace TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        git_url TEXT NOT NULL,
+        default_branch TEXT NOT NULL DEFAULT 'main',
+        is_active INTEGER NOT NULL DEFAULT 1,
+        is_default INTEGER NOT NULL DEFAULT 0,
+        webhook_secret TEXT NOT NULL DEFAULT '',
+        allowed_events_json TEXT NOT NULL DEFAULT '[]',
+        allowed_repo_hosts_json TEXT NOT NULL DEFAULT '[]',
+        config_overrides_json TEXT NOT NULL DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """,
+    "ALTER TABLE managed_repositories ADD COLUMN IF NOT EXISTS is_default INTEGER NOT NULL DEFAULT 0",
+    "CREATE INDEX IF NOT EXISTS idx_managed_repos_slug ON managed_repositories (slug)",
+    """
+    CREATE TABLE IF NOT EXISTS repository_users (
+        repository_id TEXT NOT NULL,
+        username TEXT NOT NULL,
+        role TEXT NOT NULL DEFAULT 'operator',
+        added_by TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        PRIMARY KEY (repository_id, username)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_repo_users_username ON repository_users (username)",
 ]
 
 MARIADB_STATEMENTS = [
@@ -687,6 +1171,7 @@ MARIADB_STATEMENTS = [
         raw_payload_json LONGTEXT NOT NULL,
         config_snapshot_json LONGTEXT NOT NULL,
         rerun_of_id VARCHAR(64) NOT NULL DEFAULT '',
+        repository_id VARCHAR(64) NOT NULL DEFAULT '',
         created_at VARCHAR(64) NOT NULL,
         started_at VARCHAR(64) NULL,
         finished_at VARCHAR(64) NULL
@@ -711,6 +1196,35 @@ MARIADB_STATEMENTS = [
         updated_at VARCHAR(64) NOT NULL
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     """,
+    """
+    CREATE TABLE IF NOT EXISTS managed_repositories (
+        id VARCHAR(64) PRIMARY KEY,
+        slug VARCHAR(128) NOT NULL UNIQUE,
+        name VARCHAR(255) NOT NULL,
+        namespace VARCHAR(255) NOT NULL DEFAULT '',
+        description TEXT NOT NULL,
+        git_url VARCHAR(512) NOT NULL,
+        default_branch VARCHAR(128) NOT NULL DEFAULT 'main',
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        is_default TINYINT(1) NOT NULL DEFAULT 0,
+        webhook_secret VARCHAR(255) NOT NULL DEFAULT '',
+        allowed_events_json LONGTEXT NOT NULL,
+        allowed_repo_hosts_json LONGTEXT NOT NULL,
+        config_overrides_json LONGTEXT NOT NULL,
+        created_at VARCHAR(64) NOT NULL,
+        updated_at VARCHAR(64) NOT NULL
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS repository_users (
+        repository_id VARCHAR(64) NOT NULL,
+        username VARCHAR(64) NOT NULL,
+        role VARCHAR(32) NOT NULL DEFAULT 'operator',
+        added_by VARCHAR(64) NOT NULL DEFAULT '',
+        created_at VARCHAR(64) NOT NULL,
+        PRIMARY KEY (repository_id, username)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    """,
 ]
 
 MARIADB_INDEXES = [
@@ -718,6 +1232,7 @@ MARIADB_INDEXES = [
     ("idx_executions_status", "CREATE INDEX idx_executions_status ON pipeline_executions (status)"),
     ("idx_executions_object_kind", "CREATE INDEX idx_executions_object_kind ON pipeline_executions (object_kind)"),
     ("idx_executions_branch", "CREATE INDEX idx_executions_branch ON pipeline_executions (branch_name)"),
+    ("idx_executions_repository_id", "CREATE INDEX idx_executions_repository_id ON pipeline_executions (repository_id)"),
 ]
 
 
@@ -833,7 +1348,7 @@ class _RemoteSQLAuditRepository(AbstractAuditRepository):
             changed_files_json, commits_json, variables_json, steps_json,
             pipeline_config_source, temp_workspace_path, cleanup_verified,
             clone_duration_ms, total_duration_ms, error_message, raw_payload_json,
-            config_snapshot_json, rerun_of_id,
+            config_snapshot_json, rerun_of_id, repository_id,
             created_at, started_at, finished_at
         ) VALUES (
             %s, %s, %s, %s, %s, %s,
@@ -843,7 +1358,7 @@ class _RemoteSQLAuditRepository(AbstractAuditRepository):
             %s, %s, %s, %s,
             %s, %s, %s,
             %s, %s, %s, %s,
-            %s, %s,
+            %s, %s, %s,
             %s, %s, %s
         )
         """
@@ -880,6 +1395,7 @@ class _RemoteSQLAuditRepository(AbstractAuditRepository):
             json.dumps(record.raw_payload),
             json.dumps(record.config_snapshot),
             record.rerun_of_id,
+            record.repository_id,
             record.created_at,
             record.started_at,
             record.finished_at,
@@ -941,9 +1457,23 @@ class _RemoteSQLAuditRepository(AbstractAuditRepository):
         search: str = "",
         limit: int = 50,
         offset: int = 0,
+        repository_id: str = "",
+        allowed_repository_ids: list[str] | None = None,
     ) -> list[ExecutionRecord]:
+        if allowed_repository_ids is not None and len(allowed_repository_ids) == 0:
+            return []
+
         clauses: list[str] = []
         params: list[Any] = []
+
+        if repository_id.strip():
+            clauses.append("repository_id = %s")
+            params.append(repository_id.strip())
+
+        if allowed_repository_ids is not None:
+            placeholders = ", ".join("%s" for _ in allowed_repository_ids)
+            clauses.append(f"repository_id IN ({placeholders})")
+            params.extend(allowed_repository_ids)
 
         norm_status = status.strip().lower()
         if norm_status and norm_status != "all":
@@ -983,8 +1513,26 @@ class _RemoteSQLAuditRepository(AbstractAuditRepository):
 
         return [self._row_to_record(row) for row in rows]
 
-    def get_summary_stats(self) -> dict[str, Any]:
-        sql = """
+    def get_summary_stats(
+        self,
+        repository_id: str = "",
+        allowed_repository_ids: list[str] | None = None,
+    ) -> dict[str, Any]:
+        if allowed_repository_ids is not None and len(allowed_repository_ids) == 0:
+            return {"total": 0, "succeeded": 0, "failed": 0, "active": 0, "avg_duration_ms": 0}
+
+        clauses: list[str] = []
+        params: list[Any] = []
+        if repository_id.strip():
+            clauses.append("repository_id = %s")
+            params.append(repository_id.strip())
+        if allowed_repository_ids is not None:
+            placeholders = ", ".join("%s" for _ in allowed_repository_ids)
+            clauses.append(f"repository_id IN ({placeholders})")
+            params.extend(allowed_repository_ids)
+        where_sql = f"WHERE {' AND '.join(clauses)}" if clauses else ""
+
+        sql = f"""
         SELECT
             COUNT(*) AS total,
             SUM(CASE WHEN status = 'succeeded' THEN 1 ELSE 0 END) AS succeeded,
@@ -992,10 +1540,11 @@ class _RemoteSQLAuditRepository(AbstractAuditRepository):
             SUM(CASE WHEN status IN ('queued', 'cloning', 'running') THEN 1 ELSE 0 END) AS active,
             AVG(CASE WHEN total_duration_ms > 0 THEN total_duration_ms END) AS avg_duration_ms
         FROM pipeline_executions
+        {where_sql}
         """
         with self._lock, self._session() as conn:
             cur = conn.cursor()
-            cur.execute(sql)
+            cur.execute(sql, params)
             row = self._fetchone_dict(cur)
 
         total = int(row["total"] or 0) if row else 0
@@ -1066,6 +1615,33 @@ class _RemoteSQLAuditRepository(AbstractAuditRepository):
             cur.execute(sql, (password_hash, now, username.strip()))
             return cur.rowcount > 0
 
+    def update_local_user(
+        self,
+        username: str,
+        display_name: str,
+        email: str,
+        role: str,
+        is_active: bool | None = None,
+    ) -> bool:
+        now = ExecutionRecord.utc_now_iso()
+        with self._lock, self._session() as conn:
+            cur = conn.cursor()
+            if is_active is None:
+                sql = """
+                UPDATE local_users
+                SET display_name = %s, email = %s, role = %s, updated_at = %s
+                WHERE LOWER(username) = LOWER(%s)
+                """
+                cur.execute(sql, (display_name, email, role, now, username.strip()))
+            else:
+                sql = """
+                UPDATE local_users
+                SET display_name = %s, email = %s, role = %s, is_active = %s, updated_at = %s
+                WHERE LOWER(username) = LOWER(%s)
+                """
+                cur.execute(sql, (display_name, email, role, 1 if is_active else 0, now, username.strip()))
+            return cur.rowcount > 0
+
     def set_local_user_active(self, username: str, is_active: bool) -> bool:
         now = ExecutionRecord.utc_now_iso()
         sql = "UPDATE local_users SET is_active = %s, updated_at = %s WHERE LOWER(username) = LOWER(%s)"
@@ -1075,10 +1651,11 @@ class _RemoteSQLAuditRepository(AbstractAuditRepository):
             return cur.rowcount > 0
 
     def delete_local_user(self, username: str) -> bool:
-        sql = "DELETE FROM local_users WHERE LOWER(username) = LOWER(%s)"
+        cleaned = username.strip()
         with self._lock, self._session() as conn:
             cur = conn.cursor()
-            cur.execute(sql, (username.strip(),))
+            cur.execute("DELETE FROM repository_users WHERE LOWER(username) = LOWER(%s)", (cleaned,))
+            cur.execute("DELETE FROM local_users WHERE LOWER(username) = LOWER(%s)", (cleaned,))
             return cur.rowcount > 0
 
     def has_any_local_user(self) -> bool:
@@ -1088,6 +1665,235 @@ class _RemoteSQLAuditRepository(AbstractAuditRepository):
             cur.execute(sql)
             row = self._fetchone_dict(cur)
         return bool(row and int(row["cnt"]) > 0)
+
+    def list_managed_repositories(self, username_filter: str | None = None) -> list[ManagedRepository]:
+        with self._lock, self._session() as conn:
+            cur = conn.cursor()
+            if username_filter is not None:
+                sql = """
+                SELECT r.* FROM managed_repositories r
+                INNER JOIN repository_users ru ON ru.repository_id = r.id
+                WHERE LOWER(ru.username) = LOWER(%s)
+                ORDER BY LOWER(r.name) ASC, r.created_at DESC
+                """
+                cur.execute(sql, (username_filter.strip(),))
+            else:
+                sql = "SELECT * FROM managed_repositories ORDER BY LOWER(name) ASC, created_at DESC"
+                cur.execute(sql)
+            rows = self._fetchall_dicts(cur)
+        return [SQLiteAuditRepository._row_to_managed_repo(row) for row in rows]
+
+    def get_managed_repository(self, repo_id: str) -> ManagedRepository | None:
+        sql = "SELECT * FROM managed_repositories WHERE id = %s"
+        with self._lock, self._session() as conn:
+            cur = conn.cursor()
+            cur.execute(sql, (repo_id.strip(),))
+            row = self._fetchone_dict(cur)
+        return SQLiteAuditRepository._row_to_managed_repo(row) if row else None
+
+    def get_managed_repository_by_slug(self, slug: str) -> ManagedRepository | None:
+        sql = "SELECT * FROM managed_repositories WHERE LOWER(slug) = LOWER(%s)"
+        with self._lock, self._session() as conn:
+            cur = conn.cursor()
+            cur.execute(sql, (slug.strip(),))
+            row = self._fetchone_dict(cur)
+        return SQLiteAuditRepository._row_to_managed_repo(row) if row else None
+
+    def find_managed_repository_for_webhook(self, namespace: str, git_url: str) -> ManagedRepository | None:
+        clean_ns = namespace.strip().lower()
+        clean_url = _normalize_git_url_for_match(git_url)
+        repos = self.list_managed_repositories()
+        for repo in repos:
+            if not repo.is_active:
+                continue
+            if clean_url and _normalize_git_url_for_match(repo.git_url) == clean_url:
+                return repo
+        for repo in repos:
+            if not repo.is_active:
+                continue
+            if clean_ns and repo.namespace.strip().lower() == clean_ns:
+                return repo
+        return None
+
+    def create_managed_repository(self, repo: ManagedRepository) -> ManagedRepository:
+        now = ExecutionRecord.utc_now_iso()
+        repo.created_at = repo.created_at or now
+        repo.updated_at = repo.updated_at or now
+        if not repo.is_active:
+            repo.is_default = False
+        sql = """
+        INSERT INTO managed_repositories (
+            id, slug, name, namespace, description, git_url, default_branch, is_active, is_default,
+            webhook_secret, allowed_events_json, allowed_repo_hosts_json, config_overrides_json,
+            created_at, updated_at
+        ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s, %s)
+        """
+        params = (
+            repo.id,
+            repo.slug,
+            repo.name,
+            repo.namespace,
+            repo.description,
+            repo.git_url,
+            repo.default_branch,
+            1 if repo.is_active else 0,
+            1 if repo.is_default else 0,
+            repo.webhook_secret,
+            json.dumps(repo.allowed_events),
+            json.dumps(repo.allowed_repo_hosts),
+            json.dumps(repo.config_overrides),
+            repo.created_at,
+            repo.updated_at,
+        )
+        with self._lock, self._session() as conn:
+            cur = conn.cursor()
+            if repo.is_default:
+                cur.execute("UPDATE managed_repositories SET is_default = 0")
+            cur.execute(sql, params)
+        return repo
+
+    def update_managed_repository(self, repo: ManagedRepository) -> bool:
+        repo.updated_at = ExecutionRecord.utc_now_iso()
+        if not repo.is_active:
+            repo.is_default = False
+        sql = """
+        UPDATE managed_repositories SET
+            slug = %s, name = %s, namespace = %s, description = %s, git_url = %s,
+            default_branch = %s, is_active = %s, is_default = %s, webhook_secret = %s,
+            allowed_events_json = %s, allowed_repo_hosts_json = %s, config_overrides_json = %s,
+            updated_at = %s
+        WHERE id = %s
+        """
+        params = (
+            repo.slug,
+            repo.name,
+            repo.namespace,
+            repo.description,
+            repo.git_url,
+            repo.default_branch,
+            1 if repo.is_active else 0,
+            1 if repo.is_default else 0,
+            repo.webhook_secret,
+            json.dumps(repo.allowed_events),
+            json.dumps(repo.allowed_repo_hosts),
+            json.dumps(repo.config_overrides),
+            repo.updated_at,
+            repo.id,
+        )
+        with self._lock, self._session() as conn:
+            cur = conn.cursor()
+            if repo.is_default:
+                cur.execute("UPDATE managed_repositories SET is_default = 0 WHERE id != %s", (repo.id,))
+            cur.execute(sql, params)
+            return cur.rowcount > 0
+
+    def delete_managed_repository(self, repo_id: str) -> bool:
+        with self._lock, self._session() as conn:
+            cur = conn.cursor()
+            cur.execute("DELETE FROM repository_users WHERE repository_id = %s", (repo_id,))
+            cur.execute("DELETE FROM managed_repositories WHERE id = %s", (repo_id,))
+            return cur.rowcount > 0
+
+    def get_default_managed_repository(self, username_filter: str | None = None) -> ManagedRepository | None:
+        with self._lock, self._session() as conn:
+            cur = conn.cursor()
+            if username_filter is not None:
+                sql = """
+                SELECT r.* FROM managed_repositories r
+                INNER JOIN repository_users ru ON ru.repository_id = r.id
+                WHERE r.is_default = 1 AND r.is_active = 1 AND LOWER(ru.username) = LOWER(%s)
+                LIMIT 1
+                """
+                cur.execute(sql, (username_filter.strip(),))
+            else:
+                sql = "SELECT * FROM managed_repositories WHERE is_default = 1 AND is_active = 1 LIMIT 1"
+                cur.execute(sql)
+            row = self._fetchone_dict(cur)
+        return SQLiteAuditRepository._row_to_managed_repo(row) if row else None
+
+    def set_default_managed_repository(self, repo_id: str | None) -> bool:
+        now = ExecutionRecord.utc_now_iso()
+        clean_id = (repo_id or "").strip()
+        with self._lock, self._session() as conn:
+            cur = conn.cursor()
+            if not clean_id:
+                cur.execute("UPDATE managed_repositories SET is_default = 0")
+                return True
+            cur.execute("SELECT id FROM managed_repositories WHERE id = %s", (clean_id,))
+            if not self._fetchone_dict(cur):
+                return False
+            cur.execute("UPDATE managed_repositories SET is_default = 0")
+            cur.execute(
+                "UPDATE managed_repositories SET is_default = 1, updated_at = %s WHERE id = %s",
+                (now, clean_id),
+            )
+            return cur.rowcount > 0
+
+    def list_repository_users(self, repository_id: str) -> list[RepositoryUserAccess]:
+        sql = "SELECT * FROM repository_users WHERE repository_id = %s ORDER BY LOWER(username) ASC"
+        with self._lock, self._session() as conn:
+            cur = conn.cursor()
+            cur.execute(sql, (repository_id,))
+            rows = self._fetchall_dicts(cur)
+        return [SQLiteAuditRepository._row_to_repo_user(row) for row in rows]
+
+    def get_user_repository_memberships(self, username: str) -> list[RepositoryUserAccess]:
+        sql = "SELECT * FROM repository_users WHERE LOWER(username) = LOWER(%s) ORDER BY repository_id ASC"
+        with self._lock, self._session() as conn:
+            cur = conn.cursor()
+            cur.execute(sql, (username.strip(),))
+            rows = self._fetchall_dicts(cur)
+        return [SQLiteAuditRepository._row_to_repo_user(row) for row in rows]
+
+    def upsert_repository_user(self, access: RepositoryUserAccess) -> None:
+        now = ExecutionRecord.utc_now_iso()
+        access.created_at = access.created_at or now
+        with self._lock, self._session() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                "DELETE FROM repository_users WHERE repository_id = %s AND LOWER(username) = LOWER(%s)",
+                (access.repository_id, access.username),
+            )
+            cur.execute(
+                """
+                INSERT INTO repository_users (repository_id, username, role, added_by, created_at)
+                VALUES (%s, %s, %s, %s, %s)
+                """,
+                (access.repository_id, access.username, access.role, access.added_by, access.created_at),
+            )
+
+    def remove_repository_user(self, repository_id: str, username: str) -> bool:
+        sql = "DELETE FROM repository_users WHERE repository_id = %s AND LOWER(username) = LOWER(%s)"
+        with self._lock, self._session() as conn:
+            cur = conn.cursor()
+            cur.execute(sql, (repository_id, username.strip()))
+            return cur.rowcount > 0
+
+    def get_repository_execution_counts(self) -> dict[str, dict[str, Any]]:
+        sql = """
+        SELECT
+            repository_id,
+            COUNT(*) AS total,
+            SUM(CASE WHEN status = 'succeeded' THEN 1 ELSE 0 END) AS succeeded,
+            SUM(CASE WHEN status = 'failed' THEN 1 ELSE 0 END) AS failed,
+            MAX(created_at) AS last_run_at
+        FROM pipeline_executions
+        WHERE repository_id != ''
+        GROUP BY repository_id
+        """
+        with self._lock, self._session() as conn:
+            cur = conn.cursor()
+            cur.execute(sql)
+            rows = self._fetchall_dicts(cur)
+        out: dict[str, dict[str, Any]] = {}
+        for row in rows:
+            out[str(row["repository_id"])] = {
+                "total": int(row["total"] or 0),
+                "succeeded": int(row["succeeded"] or 0),
+                "failed": int(row["failed"] or 0),
+                "last_run_at": str(row["last_run_at"] or ""),
+            }
+        return out
 
     @staticmethod
     def _row_to_local_user(row: dict[str, Any]) -> LocalUserRecord:
@@ -1140,6 +1946,7 @@ class _RemoteSQLAuditRepository(AbstractAuditRepository):
             finished_at=row.get("finished_at"),
             config_snapshot=json.loads(row.get("config_snapshot_json") or "{}"),
             rerun_of_id=str(row.get("rerun_of_id") or ""),
+            repository_id=str(row.get("repository_id") or ""),
         )
 
 
@@ -1280,6 +2087,10 @@ class MariaDBAuditRepository(_RemoteSQLAuditRepository):
                     "rerun_of_id",
                     "ALTER TABLE pipeline_executions ADD COLUMN rerun_of_id VARCHAR(64) NOT NULL DEFAULT ''",
                 ),
+                (
+                    "repository_id",
+                    "ALTER TABLE pipeline_executions ADD COLUMN repository_id VARCHAR(64) NOT NULL DEFAULT ''",
+                ),
             ):
                 cur.execute(
                     """
@@ -1291,6 +2102,18 @@ class MariaDBAuditRepository(_RemoteSQLAuditRepository):
                 col_row = self._fetchone_dict(cur)
                 if not col_row or int(col_row["cnt"]) == 0:
                     cur.execute(alter_sql)
+
+            cur.execute(
+                """
+                SELECT COUNT(*) AS cnt FROM information_schema.COLUMNS
+                WHERE table_schema = DATABASE() AND table_name = 'managed_repositories' AND column_name = 'is_default'
+                """
+            )
+            repo_col_row = self._fetchone_dict(cur)
+            if not repo_col_row or int(repo_col_row["cnt"]) == 0:
+                cur.execute(
+                    "ALTER TABLE managed_repositories ADD COLUMN is_default TINYINT(1) NOT NULL DEFAULT 0"
+                )
 
             cur.execute("SELECT COUNT(*) AS cnt FROM local_users")
             cnt_row = self._fetchone_dict(cur)
@@ -1440,3 +2263,13 @@ def _format_bytes(num: int) -> str:
     if num < 1024 * 1024:
         return f"{num / 1024:.1f} KB"
     return f"{num / (1024 * 1024):.2f} MB"
+
+
+def _normalize_git_url_for_match(url: str) -> str:
+    cleaned = (url or "").strip().lower().rstrip("/")
+    if cleaned.endswith(".git"):
+        cleaned = cleaned[:-4]
+    if cleaned.startswith("file://"):
+        cleaned = cleaned[len("file://") :]
+    return cleaned
+

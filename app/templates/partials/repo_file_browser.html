@@ -1,0 +1,249 @@
+{# Reusable Repository File Browser Component (SSR-hydrated + live /api/repositories/{repo_id}/tree API) #}
+{% macro render_repo_file_browser(
+  browser_id="repo-file-browser",
+  repo=none,
+  tree_data=none,
+  browse_error="",
+  managed_repos=[],
+  show_repo_switcher=false,
+  autoload_repos=false,
+  sync_history=true,
+  can_operate=false,
+  csrf_token=""
+) %}
+  {% set active_repo_id = repo.id if repo else (managed_repos[0].id if managed_repos else '') %}
+  {% set active_repo_name = repo.name if repo else (managed_repos[0].name if managed_repos else '') %}
+  {% set active_ref_val = tree_data.active_ref if tree_data else (repo.default_branch if repo else '') %}
+  {% set active_path_val = tree_data.subpath if tree_data else '' %}
+
+  <div
+    id="{{ browser_id }}"
+    data-repo-file-browser
+    data-repo-id="{{ active_repo_id }}"
+    data-repo-name="{{ active_repo_name }}"
+    data-initial-ref="{{ active_ref_val }}"
+    data-initial-path="{{ active_path_val }}"
+    data-sync-history="{{ '1' if sync_history else '0' }}"
+    data-autoload-repos="{{ '1' if autoload_repos else '0' }}"
+    class="space-y-4"
+  >
+    {% if tree_data %}
+      <script type="application/json" data-browser-role="ssr-payload">{{ tree_data | tojson }}</script>
+    {% endif %}
+
+    <!-- Toolbar: Repository Switcher (optional), Branch/Tag Switcher, Breadcrumbs, Folder Filter, Sync -->
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <div class="flex flex-wrap items-center gap-2.5 min-w-0">
+          {% if show_repo_switcher %}
+            <div class="flex items-center gap-2">
+              <label for="{{ browser_id }}-repo-select" class="text-xs font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap">Repository</label>
+              <select
+                id="{{ browser_id }}-repo-select"
+                data-browser-role="repo-select"
+                class="px-3 py-1.5 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              >
+                {% for item in managed_repos %}
+                  {% set mr = item.repo if item.repo is defined else item %}
+                  <option value="{{ mr.id }}" data-name="{{ mr.name }}" {% if mr.id == active_repo_id %}selected{% endif %}>
+                    {{ mr.name }} ({{ mr.namespace or mr.slug }}){% if mr.is_default %} (Default){% endif %}
+                  </option>
+                {% endfor %}
+              </select>
+            </div>
+          {% endif %}
+
+          <div class="flex items-center gap-2">
+            <label for="{{ browser_id }}-ref-select" class="text-xs font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap">Ref</label>
+            <select
+              id="{{ browser_id }}-ref-select"
+              data-browser-role="ref-select"
+              aria-label="Select branch or tag"
+              class="px-3 py-1.5 text-xs font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            >
+              {% if tree_data %}
+                {% if tree_data.branches %}
+                  <optgroup label="Branches">
+                    {% for b in tree_data.branches %}
+                      <option value="{{ b.name }}" {% if b.name == tree_data.active_ref %}selected{% endif %}>
+                        {{ b.name }}{% if b.sha %} ({{ b.sha }}){% endif %}
+                      </option>
+                    {% endfor %}
+                  </optgroup>
+                {% endif %}
+                {% if tree_data.tags %}
+                  <optgroup label="Tags">
+                    {% for t in tree_data.tags %}
+                      <option value="{{ t.name }}" {% if t.name == tree_data.active_ref %}selected{% endif %}>
+                        tag: {{ t.name }}{% if t.sha %} ({{ t.sha }}){% endif %}
+                      </option>
+                    {% endfor %}
+                  </optgroup>
+                {% endif %}
+                {% if not tree_data.branches and not tree_data.tags %}
+                  <option value="{{ tree_data.active_ref }}" selected>{{ tree_data.active_ref }}</option>
+                {% endif %}
+              {% else %}
+                <option value="{{ active_ref_val or 'main' }}">{{ active_ref_val or 'main' }}</option>
+              {% endif %}
+            </select>
+          </div>
+
+          <!-- Breadcrumbs -->
+          <nav
+            aria-label="Repository path breadcrumbs"
+            data-browser-role="breadcrumbs"
+            class="flex flex-wrap items-center gap-1 text-xs min-w-0"
+          >
+            <span class="font-mono font-semibold text-slate-900 dark:text-slate-100 px-1">{{ active_repo_name or 'root' }}</span>
+            {% if tree_data and tree_data.breadcrumbs %}
+              {% for crumb in tree_data.breadcrumbs %}
+                <span class="text-slate-400 dark:text-slate-600 font-mono">/</span>
+                <span class="font-mono text-slate-700 dark:text-slate-300">{{ crumb.name }}</span>
+              {% endfor %}
+            {% endif %}
+          </nav>
+        </div>
+
+        <div class="flex items-center gap-2 shrink-0">
+          <input
+            type="search"
+            data-browser-role="entry-filter"
+            placeholder="Filter current directory..."
+            aria-label="Filter files in current directory"
+            class="w-48 sm:w-56 px-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 {% if tree_data and tree_data.kind == 'blob' %}hidden{% endif %}"
+          />
+
+          <span
+            data-browser-role="loading-indicator"
+            class="hidden font-mono text-xs text-blue-700 dark:text-blue-400 whitespace-nowrap"
+          >
+            Loading...
+          </span>
+
+          {% if show_repo_switcher and active_repo_id %}
+            <a
+              data-browser-role="open-workspace-link"
+              href="/repositories/{{ active_repo_id }}?tab=files"
+              class="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap"
+            >
+              Full Workspace
+            </a>
+          {% endif %}
+
+          {% if can_operate and repo and csrf_token %}
+            <form method="post" action="/repositories/{{ repo.id }}/sync" data-browser-role="sync-form" class="inline-block">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="ref" value="{{ active_ref_val }}" />
+              <input type="hidden" name="path" value="{{ active_path_val }}" />
+              <button
+                type="submit"
+                class="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap"
+              >
+                Sync Refs
+              </button>
+            </form>
+          {% endif %}
+        </div>
+      </div>
+
+      <!-- Commit summary bar -->
+      <div
+        data-browser-role="commit-bar"
+        class="pt-2.5 border-t border-slate-100 dark:border-slate-800/80 flex flex-wrap items-center justify-between gap-2 {% if not (tree_data and tree_data.active_commit and tree_data.active_commit.short_sha) %}hidden{% endif %}"
+      >
+        {% if tree_data and tree_data.active_commit and tree_data.active_commit.short_sha %}
+          <div class="flex items-center gap-2.5 min-w-0">
+            <span class="font-mono tabular-nums text-xs font-semibold px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-200 shrink-0">
+              {{ tree_data.active_commit.short_sha }}
+            </span>
+            <span class="text-xs font-medium text-slate-900 dark:text-slate-100 truncate">
+              {{ tree_data.active_commit.subject }}
+            </span>
+          </div>
+          <div class="flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400 font-mono shrink-0">
+            <span>{{ tree_data.active_commit.author }}</span>
+            <span aria-hidden="true">·</span>
+            <span class="tabular-nums">{{ tree_data.active_commit.date[:19] | replace('T', ' ') }}</span>
+          </div>
+        {% endif %}
+      </div>
+    </div>
+
+    <!-- Error notice -->
+    <div
+      data-browser-role="error-box"
+      class="bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-xl px-4 py-3 text-sm text-rose-800 dark:text-rose-200 {% if not browse_error %}hidden{% endif %}"
+    >
+      {{ browse_error }}
+    </div>
+
+    <!-- Directory Tree Table -->
+    <section
+      data-browser-role="tree-section"
+      aria-label="Repository files and directories"
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden {% if tree_data and tree_data.kind == 'blob' %}hidden{% endif %}"
+    >
+      <div class="overflow-x-auto">
+        <table class="w-full text-left border-collapse">
+          <thead>
+            <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50/80 dark:bg-slate-950/60 text-xs font-medium text-slate-500 dark:text-slate-400">
+              <th class="py-2.5 px-4">Name</th>
+              <th class="py-2.5 px-4 hidden sm:table-cell whitespace-nowrap">Mode</th>
+              <th class="py-2.5 px-4 text-right whitespace-nowrap">Size</th>
+              <th class="py-2.5 px-4 text-right whitespace-nowrap">Action</th>
+            </tr>
+          </thead>
+          <tbody data-browser-role="tree-tbody" class="divide-y divide-slate-200 dark:divide-slate-800 text-sm">
+            {% if tree_data and tree_data.kind == 'tree' %}
+              {% for entry in tree_data.entries %}
+                <tr class="hover:bg-slate-50 dark:hover:bg-slate-800/50 transition-colors">
+                  <td class="py-2.5 px-4">
+                    <div class="flex items-center gap-2.5 min-w-0">
+                      <span class="text-sm {% if entry.type == 'tree' %}font-medium text-slate-900 dark:text-slate-100{% else %}font-mono text-slate-800 dark:text-slate-200{% endif %} truncate">
+                        {{ entry.name }}{% if entry.type == 'tree' %}/{% endif %}
+                      </span>
+                      {% if entry.is_ci_config %}
+                        <span class="font-mono text-[11px] font-medium px-1.5 py-0.5 rounded bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-900 shrink-0">
+                          CI config
+                        </span>
+                      {% endif %}
+                    </div>
+                  </td>
+                  <td class="py-2.5 px-4 font-mono tabular-nums text-xs text-slate-400 dark:text-slate-500 hidden sm:table-cell whitespace-nowrap">{{ entry.mode }}</td>
+                  <td class="py-2.5 px-4 text-right font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                    {{ 'folder' if entry.type == 'tree' else entry.size_human }}
+                  </td>
+                  <td class="py-2.5 px-4 text-right whitespace-nowrap">
+                    {% if entry.type == 'blob' and active_repo_id %}
+                      <a
+                        href="/repositories/{{ active_repo_id }}/raw?ref={{ active_ref_val | urlencode }}&path={{ entry.path | urlencode }}"
+                        class="text-xs font-medium text-slate-600 dark:text-slate-300 hover:underline"
+                      >
+                        Raw
+                      </a>
+                    {% else %}
+                      <span class="text-xs text-slate-400">—</span>
+                    {% endif %}
+                  </td>
+                </tr>
+              {% endfor %}
+            {% endif %}
+          </tbody>
+        </table>
+      </div>
+      <div
+        data-browser-role="tree-empty"
+        class="p-8 text-center text-xs text-slate-500 dark:text-slate-400 {% if tree_data and tree_data.entries %}hidden{% endif %}"
+      >
+        No files or directories match in this location.
+      </div>
+    </section>
+
+    <!-- File Preview Section -->
+    <div data-browser-role="blob-section" class="{% if not (tree_data and tree_data.kind == 'blob') %}hidden{% endif %}"></div>
+
+    <!-- README Preview Section -->
+    <div data-browser-role="readme-section" class="{% if not (tree_data and tree_data.readme) %}hidden{% endif %}"></div>
+  </div>
+{% endmacro %}

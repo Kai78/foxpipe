@@ -262,6 +262,11 @@ class PipelineWorkerManager:
             if clone_result.checked_out_sha and not context.checkout_sha:
                 context.checkout_sha = clone_result.checked_out_sha
             updated_env = context.to_env_vars(record.id)
+            for extra_key in ("FOXPIPE_TRIGGER_SOURCE", "FOXPIPE_LOCAL_HOOK_TYPE", "FOXPIPE_REPOSITORY_ID"):
+                if record.variables.get(extra_key):
+                    updated_env[extra_key] = record.variables[extra_key]
+            if record.repository_id and "FOXPIPE_REPOSITORY_ID" not in updated_env:
+                updated_env["FOXPIPE_REPOSITORY_ID"] = record.repository_id
             if record.rerun_of_id:
                 updated_env["PIPELINE_RERUN_OF"] = record.rerun_of_id
             if record.changed_files:
@@ -272,7 +277,12 @@ class PipelineWorkerManager:
             record.status = ExecutionStatus.RUNNING
             self._set_active_status(record.id, ExecutionStatus.RUNNING.value)
 
-            steps, config_source = load_repository_pipeline_steps(workspace_dir, effective_config)
+            steps, config_source = load_repository_pipeline_steps(
+                workspace_dir,
+                effective_config,
+                gitlab_env=updated_env,
+                changed_files=[f["path"] for f in record.changed_files],
+            )
             record.pipeline_config_source = config_source
 
             # Pre-populate the full step plan (pending = about to run) before step 1 begins
@@ -281,6 +291,8 @@ class PipelineWorkerManager:
                     "step_index": idx,
                     "name": spec.name,
                     "command": spec.command,
+                    "stage": spec.stage,
+                    "config_file": spec.config_file,
                     "exit_code": None,
                     "stdout": "",
                     "stderr": "",
@@ -297,10 +309,10 @@ class PipelineWorkerManager:
             self._log_broker.append(
                 record.id,
                 "system",
-                f"Loaded {len(steps)} pipeline step(s) from '{config_source}'.",
+                f"Loaded {len(steps)} pipeline job(s) via gitlab-ci-local from '{config_source}'.",
             )
             logger.info(
-                "[%s] Loaded %d pipeline step(s) from '%s'.",
+                "[%s] Loaded %d pipeline job(s) via gitlab-ci-local from '%s'.",
                 record.id,
                 len(steps),
                 config_source,
@@ -320,10 +332,11 @@ class PipelineWorkerManager:
                 for step_res in partial_steps:
                     if 1 <= step_res.step_index <= len(step_plan):
                         step_plan[step_res.step_index - 1] = asdict(step_res)
-                if partial_steps and partial_steps[-1].status == "failed":
-                    failed_idx = partial_steps[-1].step_index
+                failed_indices = [s.step_index for s in partial_steps if s.status == "failed"]
+                if failed_indices:
+                    first_failed_idx = min(failed_indices)
                     for rem in step_plan:
-                        if int(rem.get("step_index", 0)) > failed_idx and rem.get("status") == "pending":
+                        if int(rem.get("step_index", 0)) > first_failed_idx and rem.get("status") == "pending":
                             rem["status"] = "skipped"
                 record.steps = [dict(item) for item in step_plan]
                 self._repository.update_execution(record)

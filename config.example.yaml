@@ -27,10 +27,17 @@ ssh:
 
 pipeline:
   temp_base_dir: "/tmp/gitlab_pipeline_workspaces"
-  repo_config_filename: ".pipeline.yml"
+  repo_config_filename: ".gitlab-ci.yml"
   fallback_config_filenames:
+    - ".pipeline.yml"
     - ".gitlab-pipeline.yml"
     - "pipeline.yml"
+  executor: "shell"
+  shell_isolation: true
+  gitlab_ci_local_bin: ""
+  discover_subdirectories: true
+  only_changed_directories: false
+  subdir_cwd_mode: "repo_root"
   default_scripts:
     - name: "Inspect Workspace"
       command: "git status --short && ls -la"
