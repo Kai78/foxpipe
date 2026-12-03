@@ -5,40 +5,62 @@
 [![Docker](https://img.shields.io/badge/Docker-supported-2496ED.svg)](Dockerfile)
 [![systemd](https://img.shields.io/badge/systemd-supported-4EAA25.svg)](https://systemd.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
-[![GitHub last commit](https://img.shields.io/github/last-commit/Kai78/foxpipe)](https://github.com/Kai78/foxpipe/commits/main)
-[![GitHub issues](https://img.shields.io/github/issues/Kai78/foxpipe)](https://github.com/Kai78/foxpipe/issues)
-[![GitHub stars](https://img.shields.io/github/stars/Kai78/foxpipe?style=social)](https://github.com/Kai78/foxpipe/stargazers)
 
-Triggering local pipelines from webhook. **[1](https://github.com/Kai78/foxpipe/)**
+Triggering local pipelines from GitLab webhooks and local Git hooks.
 
-`foxpipe` is a self-hosted GitLab webhook receiver and local pipeline runner. It accepts GitLab events, clones repositories over SSH, resolves pipeline steps from YAML files inside the target repository, executes them asynchronously, and keeps a full audit trail in a built-in dashboard. **[1](https://github.com/Kai78/foxpipe/)** **[2](https://raw.githubusercontent.com/Kai78/foxpipe/main/pyproject.toml)** **[3](https://raw.githubusercontent.com/Kai78/foxpipe/main/app/routers/webhook.py)** **[4](https://raw.githubusercontent.com/Kai78/foxpipe/main/app/routers/dashboard.py)**
+`foxpipe` is a self-hosted GitLab webhook receiver and local pipeline runner. It accepts GitLab events and local Git hook notifications, clones repositories over SSH (or local paths), resolves pipeline definitions from `.gitlab-ci.yml` or fallback YAML files using `gitlab-ci-local`, executes steps asynchronously in a bounded worker pool, and keeps a full audit trail in a built-in web dashboard.
+
+## Table of Contents
+
+- [Features](#features)
+- [Quick Start](#quick-start)
+  - [Requirements](#requirements)
+  - [Local development](#local-development)
+- [Architecture](#architecture)
+- [Configuring GitLab](#configuring-gitlab)
+  - [1. Set up an SSH Deploy Key](#1-set-up-an-ssh-deploy-key)
+  - [2. Register the Repository in `foxpipe`](#2-register-the-repository-in-foxpipe)
+  - [3. Configure the Webhook in GitLab](#3-configure-the-webhook-in-gitlab)
+  - [4. GitLab Network Notes](#4-gitlab-network-notes)
+- [Configuration](#configuration)
+- [Environment Variables](#environment-variables)
+- [Pipeline Configuration in Target Repositories](#pipeline-configuration-in-target-repositories)
+- [Dashboard](#dashboard)
+- [Run with Docker](#run-with-docker)
+  - [Option 1: Docker Compose (Recommended)](#option-1-docker-compose-recommended)
+  - [Option 2: Standalone Docker](#option-2-standalone-docker)
+- [Run as a Linux `systemd` Service](#run-as-a-linux-systemd-service)
+- [Storage Backends](#storage-backends)
+- [API Overview](#api-overview)
+- [Project Structure](#project-structure)
+- [Security Notes](#security-notes)
+- [Typical Use Cases](#typical-use-cases)
+- [Contributing](#contributing)
+- [License](#license)
 
 ## Features
 
-The project combines webhook ingestion, SSH-based repository access, asynchronous execution, audit persistence, and a web dashboard with optional LDAP integration and multiple database backends. **[3](https://raw.githubusercontent.com/Kai78/foxpipe/main/app/routers/webhook.py)** **[4](https://raw.githubusercontent.com/Kai78/foxpipe/main/app/routers/dashboard.py)** **[5](https://raw.githubusercontent.com/Kai78/foxpipe/main/app/database.py)** **[6](https://raw.githubusercontent.com/Kai78/foxpipe/main/app/worker.py)** **[7](https://raw.githubusercontent.com/Kai78/foxpipe/main/app/git_service.py)**
-
-- GitLab webhook receiver with shared-secret validation
-- SSH-based repository cloning
-- Background pipeline execution with a bounded worker pool
-- Pipeline step discovery from repository YAML files
-- Dashboard for audit, reruns, logs, and configuration
-- Optional LDAP / Active Directory authentication with local fallback
-- SQLite, PostgreSQL, and MariaDB support for audit storage
-- Health endpoint for monitoring
-- Local webhook simulator for testing
-- Docker & Docker Compose deployment included
-- Linux `systemd` deployment included
+- **GitLab webhook ingestion**: Global (`/webhook/gitlab`) and per-repository (`/webhook/gitlab/{repo_slug}`) endpoints with constant-time `X-Gitlab-Token` validation, event filtering, and host allowlists
+- **Local Git hook listener**: Global (`/hooks/local`) and per-repository (`/hooks/local/{repo_slug}`) endpoints with one-click hook installation for local repositories
+- **Repository workspace & explorer**: Manage multiple repositories with dedicated secrets, event filters, config overrides, per-repository RBAC (`viewer`, `operator`, `maintainer`, `admin`), mirror sync, manual runs, and an interactive File & Directory Explorer
+- **SSH-authenticated cloning**: Built-in Ed25519 deploy key generation, `known_hosts` support, configurable `StrictHostKeyChecking`, and shallow clone depth
+- **Pipeline execution (`gitlab-ci-local`)**: Discovers `.gitlab-ci.yml` (plus `.pipeline.yml`, `.gitlab-pipeline.yml`, `pipeline.yml`, monorepo subdirectories, and fallback `default_scripts`) and runs steps with `shell`, `auto`, or `docker` executor modes
+- **Secrets & custom variables**: Global and repository-scoped encrypted secrets (Encrypt-then-MAC) and custom environment variables, automatically masked in logs, UI views, and API responses
+- **Interactive step & execution controls**: Live SSE log streaming, downloadable logs, full reruns, and per-step operator actions (**Confirm**, **Cancel**, **Rerun**, **Set to OK**)
+- **Dashboard & debugging**: Execution history, statistics view, webhook payload debugger with JSON export, rotating logfile viewer, custom branding, and a built-in local webhook simulator
+- **Authentication & RBAC**: Local user management with first-run admin setup, signed sessions, CSRF protection, and optional LDAP / Active Directory authentication (`direct_bind` or `search_bind`)
+- **Multiple database backends**: SQLite (with WAL mode), PostgreSQL, and MariaDB / MySQL audit storage
+- **Monitoring & deployment**: `GET /api/health` endpoint, Docker / Docker Compose setup, and Linux `systemd` installer included
 
 ## Quick Start
 
-The repository contains a Python 3.11 backend, a Node.js entry/proxy layer, example configuration files, and deployment assets. For local development, Python 3.11, Node.js, Git, OpenSSH, and a Unix-like shell are the relevant prerequisites. **[1](https://github.com/Kai78/foxpipe/)** **[2](https://raw.githubusercontent.com/Kai78/foxpipe/main/pyproject.toml)** **[8](https://raw.githubusercontent.com/Kai78/foxpipe/main/package.json)** **[9](https://raw.githubusercontent.com/Kai78/foxpipe/main/config.example.yaml)**
-
 ### Requirements
 
-- Python 3.11
-- Node.js + npm
+- Python 3.11+
+- Node.js 20+ & npm (for Tailwind CSS build, `gitlab-ci-local`, and optional `npm run dev` proxy)
 - Git
-- OpenSSH client
+- OpenSSH client (`ssh`, `ssh-keygen`)
+- `rsync` (optional on host; container includes `rsync` and app falls back to a built-in Python shim)
 - Linux or another Unix-like environment with `/bin/bash`
 
 ### Local development
@@ -63,80 +85,150 @@ chmod 700 keys
 npm run dev
 ```
 
-This starts the Node.js entrypoint, launches the Python backend, waits for the health endpoint, and proxies incoming requests to FastAPI. **[8](https://raw.githubusercontent.com/Kai78/foxpipe/main/package.json)** **[10](https://raw.githubusercontent.com/Kai78/foxpipe/main/run.py)** **[3](https://raw.githubusercontent.com/Kai78/foxpipe/main/app/routers/webhook.py)**
+`npm run dev` starts the Node.js/Express bootstrap layer (`server.ts`), launches the Python 3.11 FastAPI backend (`run.py`), waits for `/api/health`, and proxies requests on port `3000`. In Docker and `systemd` deployments, the compiled Tailwind CSS bundle (`app/static/css/styles.css`) is served directly by FastAPI via `run.py` without the Node.js proxy layer.
 
 ## Architecture
 
-`foxpipe` uses a two-layer runtime model: Python 3.11 / FastAPI for the application logic and a Node.js / Express bootstrap layer that starts the Python process, waits for health, and proxies requests. For Linux service deployments, the application runs directly from Python once the static assets are built. **[8](https://raw.githubusercontent.com/Kai78/foxpipe/main/package.json)** **[10](https://raw.githubusercontent.com/Kai78/foxpipe/main/run.py)** **[11](https://raw.githubusercontent.com/Kai78/foxpipe/main/deploy/README.md)**
-
 ```text
-GitLab Webhook
-      |
-      v
-+-------------+
-|   foxpipe   |
-|  webhook    |
-+-------------+
-      |
-      v
-+----------------------+
-| SSH clone repository |
-+----------------------+
-      |
-      v
-+----------------------+
-| Resolve pipeline YAML|
-+----------------------+
-      |
-      v
-+----------------------+
-| Run steps in worker  |
-+----------------------+
-      |
-      v
-+----------------------+
-| Store audit results  |
-| + dashboard / API    |
-+----------------------+
+GitLab Webhook / Local Git Hook
+              |
+              v
++-----------------------------+
+| foxpipe Receiver & Auth     |
+| (X-Gitlab-Token + filters)  |
++-----------------------------+
+              |
+              v
++-----------------------------+
+| SSH / Local Git Clone       |
+| + changed-files inspection  |
++-----------------------------+
+              |
+              v
++-----------------------------+
+| Resolve Pipeline YAML       |
+| (.gitlab-ci.yml / fallbacks)|
++-----------------------------+
+              |
+              v
++-----------------------------+
+| Bounded Worker Pool         |
+| (gitlab-ci-local + secrets) |
++-----------------------------+
+              |
+              v
++-----------------------------+
+| SQL Audit Store + Live SSE  |
+| + Web Dashboard / JSON API  |
++-----------------------------+
 ```
+
+## Configuring GitLab
+
+Follow these steps to connect a GitLab project (GitLab.com or self-hosted GitLab) to `foxpipe`.
+
+### 1. Set up an SSH Deploy Key
+
+1. Open `foxpipe` and navigate to **Configuration -> SSH & Git**.
+2. Click **Generate Ed25519 SSH Key** (or place an existing key at the configured `ssh.private_key_path`, default `keys/id_ed25519`) and copy the displayed public key.
+3. In GitLab, open your target repository and go to **Settings -> Repository -> Deploy keys** (or add the key to a dedicated machine user under **User Settings -> SSH Keys** if you want access across multiple projects).
+4. Paste the public key, give it a title such as `foxpipe-runner`, and save it (read-only access is enough for cloning).
+5. Verify `ssh.strict_host_key_checking` in `foxpipe`:
+   - `accept-new` (default): automatically trusts and records the GitLab host key in `keys/known_hosts` on the first clone.
+   - `yes`: requires the GitLab host key to already exist in `keys/known_hosts` (recommended for strict production environments).
+
+### 2. Register the Repository in `foxpipe`
+
+While the global `/webhook/gitlab` endpoint works out of the box, registering each project in **Repositories** unlocks a dedicated webhook slug, per-repository secret, event filter, file explorer, custom variables/secrets, and user permissions:
+
+1. Open **Repositories** in `foxpipe` and click **Add Repository**.
+2. Fill in:
+   - **Name**: Display name for the project.
+   - **Slug**: URL-safe identifier used for `/webhook/gitlab/{repo_slug}` (auto-generated from the name if omitted).
+   - **Git Clone URL**: The repository SSH URL from GitLab (for example, `git@gitlab.example.com:group/my-service.git`).
+   - **Default Branch**: Usually `main` or `master`.
+   - **Webhook Secret**: A dedicated shared secret for this repository (recommended).
+3. Click into the newly created repository to open its details, go to the **Webhooks** tab, and configure:
+   - **Allowed GitLab Events** via the dropdown (`Push Hook`, `Tag Push Hook`, `Merge Request Hook`, `System Hook`).
+   - **Allowed Repository Hosts** (for example, `gitlab.example.com`).
+   - **Listener Mode** (HTTP webhooks, local Git hooks, or both).
+
+### 3. Configure the Webhook in GitLab
+
+1. In your GitLab project, go to **Settings -> Webhooks** (or **Admin Area -> System Hooks** for instance-wide events) and click **Add new webhook**.
+2. Enter the **URL** pointing to your `foxpipe` instance:
+   - **Per-repository endpoint (recommended)**:
+     ```text
+     https://foxpipe.example.com/webhook/gitlab/<repo_slug>
+     ```
+   - **Global endpoint**:
+     ```text
+     https://foxpipe.example.com/webhook/gitlab
+     ```
+   *(Both routes also work under the `/api/webhook/gitlab` prefix.)*
+3. Enter the **Secret token** matching either the repository's webhook secret (for `/webhook/gitlab/<repo_slug>`) or the global `webhook.secret_token` / `GITLAB_WEBHOOK_SECRET` (for `/webhook/gitlab`).
+4. Under **Trigger**, select the events to forward (such as **Push events**, **Tag push events**, and **Merge request events**) matching your allowed events in `foxpipe`.
+5. Keep **Enable SSL verification** checked when using a valid HTTPS certificate on your reverse proxy.
+6. Save the webhook, click **Test -> Push events** in GitLab, and verify the incoming request and pipeline run in `foxpipe`'s **Executions** view or **Webhook Debugger** (`/webhooks/debugger`).
+
+### 4. GitLab Network Notes
+
+- If your self-hosted GitLab and `foxpipe` run on the same internal network, ensure GitLab allows outbound webhook requests to local/private addresses under **Admin Area -> Settings -> Network -> Outbound requests**.
+- Set `webhook.allowed_repo_hosts` in `foxpipe` (for example, `["gitlab.example.com"]`) so only repositories from trusted GitLab instances can be cloned.
 
 ## Configuration
 
-The main runtime settings live in `config.yaml` and are grouped into `server`, `webhook`, `ssh`, `pipeline`, `database`, `logging`, `auth`, and `branding`. The example configuration shows webhook filtering, SSH key paths, pipeline defaults, database settings, logging, LDAP options, and UI branding values. **[9](https://raw.githubusercontent.com/Kai78/foxpipe/main/config.example.yaml)**
+Runtime settings live in `config.yaml` (see `config.example.yaml`) and can also be updated from the **Configuration** page in the dashboard:
 
-### Example configuration areas
-
-- `server`: host, port, app title, worker count
-- `webhook`: secret token, allowed events, allowed repository hosts, simulator toggle
-- `ssh`: key paths, host key checking, clone timeout, clone depth
-- `pipeline`: workspace directory, YAML filenames, fallback scripts, timeout, worker count
-- `database`: SQLite / PostgreSQL / MariaDB backend settings
-- `logging`: file, level, rotation
-- `auth`: local auth and optional LDAP
-- `branding`: dashboard title, logo, subtitle
+- `server`: `host`, `port`, `app_title`, `workers`
+- `webhook`: `secret_token`, `allowed_events`, `allowed_repo_hosts`, `enable_local_simulator`, `listen_webhooks`, `listen_local_hooks`
+- `ssh`: `private_key_path`, `known_hosts_path`, `strict_host_key_checking`, `clone_timeout_seconds`, `clone_depth`
+- `pipeline`: `temp_base_dir`, `repo_config_filename` (`.gitlab-ci.yml`), `fallback_config_filenames`, `executor` (`shell`, `auto`, `docker`), `shell_isolation`, `gitlab_ci_local_bin`, `discover_subdirectories`, `only_changed_directories`, `subdir_cwd_mode`, `default_scripts`, `step_timeout_seconds`, `max_background_workers`, `secure_cleanup`
+- `database`: SQLite (`sqlite_path`, `allowed_dir`, `wal_mode`), PostgreSQL, or MariaDB / MySQL connection settings
+- `logging`: `log_file`, `level`, `max_bytes`, `backup_count`
+- `auth`: session age, `allow_local_fallback`, and LDAP / Active Directory settings
+- `branding`: `brand_name`, `logo_path`, `login_subtitle`
 
 ## Environment Variables
 
-`foxpipe` supports environment-based overrides for secrets, bind settings, reverse proxy handling, and external database credentials. For a production service setup, the canonical environment file is `/etc/foxpipe/runner.env`. **[10](https://raw.githubusercontent.com/Kai78/foxpipe/main/run.py)** **[12](https://raw.githubusercontent.com/Kai78/foxpipe/main/deploy/runner.env.example)**
+`foxpipe` supports environment-based overrides for secrets, encryption keys, network binding, reverse proxy headers, and database selection:
 
-- `SESSION_SECRET_KEY`
-- `GITLAB_WEBHOOK_SECRET`
-- `LDAP_BIND_PASSWORD`
-- `RUNNER_DB_PASSWORD`
-- `PYTHON_HOST`
-- `PYTHON_PORT`
-- `FORWARDED_ALLOW_IPS`
-- `RUNNER_CONFIG_PATH`
-
-## Webhook Endpoint
-
-GitLab can send events to `POST /webhook/gitlab` or `POST /api/webhook/gitlab`. The application also exposes `GET /api/health` for health checks. **[3](https://raw.githubusercontent.com/Kai78/foxpipe/main/app/routers/webhook.py)**
+- `SESSION_SECRET_KEY`: Persistent HMAC signing key for dashboard sessions and CSRF tokens (generate with `openssl rand -hex 32`)
+- `FOXPIPE_SECRETS_KEY`: Master key used to encrypt/decrypt stored pipeline secrets (auto-generated and stored if omitted)
+- `GITLAB_WEBHOOK_SECRET`: Overrides `webhook.secret_token` in `config.yaml`
+- `LDAP_BIND_PASSWORD`: Service account password referenced by `auth.ldap.bind_password_env`
+- `RUNNER_DB_PASSWORD`: External database password referenced by `database.password_env`
+- `RUNNER_DB_ENGINE`: Optional override for `database.engine` (`sqlite`, `postgresql`, `mariadb`)
+- `RUNNER_DB_PATH`: Optional override for SQLite database path
+- `PYTHON_HOST` / `RUNNER_HOST`: Bind host override (defaults to `server.host` in `config.yaml`)
+- `PYTHON_PORT` / `RUNNER_PORT`: Bind port override (defaults to `server.port` in `config.yaml`)
+- `FORWARDED_ALLOW_IPS`: Trusted reverse proxy IPs for `X-Forwarded-*` headers
+- `RUNNER_CONFIG_PATH`: Custom path to `config.yaml` (must end in `.yaml` or `.yml`)
 
 ## Pipeline Configuration in Target Repositories
 
-The runner searches cloned repositories for pipeline definitions such as `.pipeline.yml`, `.gitlab-pipeline.yml`, and `pipeline.yml`. The parser supports repository-defined YAML steps and falls back to default scripts from the central configuration if no repository-specific file is found. **[13](https://raw.githubusercontent.com/Kai78/foxpipe/main/app/pipeline_runner.py)** **[9](https://raw.githubusercontent.com/Kai78/foxpipe/main/config.example.yaml)**
+By default, `foxpipe` inspects the cloned repository for `.gitlab-ci.yml` and falls back to `.pipeline.yml`, `.gitlab-pipeline.yml`, or `pipeline.yml` (plus optional subdirectory discovery in monorepos). Pipelines are parsed and executed via `gitlab-ci-local`. If no pipeline file is found, `foxpipe` executes the `pipeline.default_scripts` configured in `config.yaml`.
 
-### Minimal example
+### Minimal `.gitlab-ci.yml` example
+
+```yaml
+stages:
+  - verify
+  - test
+
+verify_checkout:
+  stage: verify
+  script:
+    - echo "Branch $CI_COMMIT_BRANCH ($CI_COMMIT_SHORT_SHA)"
+    - echo "Changed files ($GITLAB_CHANGED_FILES_COUNT): $GITLAB_CHANGED_FILES"
+
+unit_tests:
+  stage: test
+  script:
+    - pytest -q
+```
+
+`foxpipe` also supports simple `steps:` lists in fallback YAML files:
 
 ```yaml
 steps:
@@ -147,9 +239,19 @@ steps:
     command: "pytest -q"
 ```
 
+Every pipeline step receives standard `CI_*` variables (`CI_COMMIT_BRANCH`, `CI_COMMIT_TAG`, `CI_COMMIT_SHA`, `CI_PROJECT_PATH`, etc.), `GITLAB_*` metadata (`GITLAB_EVENT`, `GITLAB_CHANGED_FILES`, `GITLAB_USER_EMAIL`, merge request variables, and flattened `GITLAB_RAW_*` fields), plus any configured global and repository-scoped secrets and custom variables.
+
 ## Dashboard
 
-The dashboard covers login, first-run admin setup, execution history, execution detail views, reruns, configuration management, LDAP testing, database switching, SSH key generation, local user management, and log inspection. **[4](https://raw.githubusercontent.com/Kai78/foxpipe/main/app/routers/dashboard.py)**
+The web UI provides:
+
+- **Login & First-Run Setup** (`/login`): Local admin onboarding, local user login, or LDAP sign-in
+- **Executions** (`/`, `/executions/{execution_id}`): Live status updates, step-by-step logs via SSE, log download, full reruns, and individual step actions (**Confirm**, **Cancel**, **Rerun**, **Set to OK**)
+- **Repositories** (`/repositories`, `/repositories/{repo_id}`): High-level repository overview cards and detailed workspaces with File & Directory Explorer, Statistics, Webhooks, Users/RBAC, Config Overrides, Secrets & Variables, and Default Repository controls
+- **Statistics** (`/statistics`): Execution throughput, pass/fail breakdown, and timing analytics
+- **Webhook Debugger** (`/webhooks/debugger`): Inspect recent raw webhook payloads and download payload JSON
+- **Configuration** (`/config`): Global settings, global secrets & custom variables, SSH key generation, local users, LDAP testing, database switching, and custom branding
+- **Logs** (`/logs`): Live inspection of the rotating application logfile
 
 ## Run with Docker
 
@@ -162,7 +264,7 @@ You can run `foxpipe` in a self-contained container using the included `Dockerfi
 
 ### Option 1: Docker Compose (Recommended)
 
-1. Clone the repository and create a `.env` file with a persistent session secret (and optional webhook/database secrets):
+1. Clone the repository and create a `.env` file with persistent keys (and optional webhook/LDAP/DB secrets):
 
    ```bash
    git clone https://github.com/Kai78/foxpipe.git
@@ -171,6 +273,7 @@ You can run `foxpipe` in a self-contained container using the included `Dockerfi
    cat <<EOF > .env
    FOXPIPE_PORT=8090
    SESSION_SECRET_KEY=$(openssl rand -hex 32)
+   FOXPIPE_SECRETS_KEY=$(openssl rand -hex 32)
    # GITLAB_WEBHOOK_SECRET=replace-with-your-gitlab-webhook-secret
    # LDAP_BIND_PASSWORD=replace-with-ldap-password
    # RUNNER_DB_PASSWORD=replace-with-db-password
@@ -230,6 +333,7 @@ docker run -d \
   --restart unless-stopped \
   -p 8090:8090 \
   -e SESSION_SECRET_KEY="$(openssl rand -hex 32)" \
+  -e FOXPIPE_SECRETS_KEY="$(openssl rand -hex 32)" \
   -e RUNNER_CONFIG_PATH=/app/config/config.yaml \
   -v "$(pwd)/config:/app/config" \
   -v "$(pwd)/data:/app/data" \
@@ -239,11 +343,11 @@ docker run -d \
   foxpipe:latest
 ```
 
-> **Note:** When running behind a TLS reverse proxy (Nginx, Traefik, or Caddy), keep `FORWARDED_ALLOW_IPS` scoped to your proxy IP/subnet in `.env` or `docker-compose.yml` instead of `*`.
+> **Note:** When running behind a TLS reverse proxy (Nginx, Traefik, or Caddy), scope `FORWARDED_ALLOW_IPS` to your proxy IP or subnet in `.env` or `docker-compose.yml` instead of `*`.
 
 ## Run as a Linux `systemd` Service
 
-The repository already includes a Linux `systemd` deployment path with an installation script, example environment file, service unit, and optional Nginx reverse proxy configuration. **[11](https://raw.githubusercontent.com/Kai78/foxpipe/main/deploy/README.md)** **[14](https://raw.githubusercontent.com/Kai78/foxpipe/main/deploy/install-systemd.sh)** **[12](https://raw.githubusercontent.com/Kai78/foxpipe/main/deploy/runner.env.example)** **[15](https://raw.githubusercontent.com/Kai78/foxpipe/main/deploy/foxpipe.service)**
+The repository also includes a Linux `systemd` deployment path under `deploy/` with an installation script (`deploy/install-systemd.sh`), example environment file (`deploy/runner.env.example`), service unit (`deploy/foxpipe.service`), and optional Nginx reverse proxy configuration (`deploy/nginx.foxpipe.conf.example`).
 
 ### Option 1: Automated installation
 
@@ -251,12 +355,12 @@ The repository already includes a Linux `systemd` deployment path with an instal
 sudo bash deploy/install-systemd.sh
 ```
 
-The installation script runs idempotently and creates the `foxpipe` system user, installs the application under `/opt/foxpipe`, preserves runtime data on upgrades, creates a Python virtual environment, installs dependencies, generates `/etc/foxpipe/runner.env` if needed, installs the `foxpipe.service`, reloads `systemd`, enables the service, and starts or restarts it. **[11](https://raw.githubusercontent.com/Kai78/foxpipe/main/deploy/README.md)** **[14](https://raw.githubusercontent.com/Kai78/foxpipe/main/deploy/install-systemd.sh)**
+The installation script runs idempotently and creates the `foxpipe` system user, installs the application under `/opt/foxpipe`, preserves runtime data on upgrades, creates a Python virtual environment, installs dependencies, generates `/etc/foxpipe/runner.env` if needed, installs `foxpipe.service`, reloads `systemd`, enables the service, and starts or restarts it.
 
 ### Option 2: Manual `systemd` setup
 
 ```bash
-npm ci && npm run build
+npm install && npm run build
 
 sudo useradd --system --home-dir /opt/foxpipe --shell /usr/sbin/nologin foxpipe
 sudo mkdir -p /opt/foxpipe /etc/foxpipe
@@ -294,27 +398,28 @@ curl -s http://127.0.0.1:8090/api/health
 
 ### Reverse proxy
 
-If you want HTTPS in front of the service, use the provided Nginx example at `deploy/nginx.foxpipe.conf.example` and keep the Python service bound to `127.0.0.1`. **[11](https://raw.githubusercontent.com/Kai78/foxpipe/main/deploy/README.md)**
+If you want HTTPS in front of the service, adapt `deploy/nginx.foxpipe.conf.example` and keep the Python service bound to `127.0.0.1`.
 
 ## Storage Backends
 
-The audit repository supports SQLite, PostgreSQL, and MariaDB / MySQL backends. SQLite is suitable for smaller standalone setups, while PostgreSQL is typically the safer default for multi-user or longer-lived installations. **[5](https://raw.githubusercontent.com/Kai78/foxpipe/main/app/database.py)**
+The audit repository supports SQLite, PostgreSQL, and MariaDB / MySQL backends. SQLite is suitable for smaller standalone setups, while PostgreSQL is typically the better choice for multi-user or longer-lived installations.
 
 ## API Overview
 
-The main API surface includes webhook ingestion, local simulation, execution listing, execution detail lookup, reruns, and health reporting. **[3](https://raw.githubusercontent.com/Kai78/foxpipe/main/app/routers/webhook.py)**
-
-- `POST /webhook/gitlab`
-- `POST /api/webhook/gitlab`
-- `POST /api/webhook/simulate`
-- `GET /api/executions`
-- `GET /api/executions/{execution_id}`
-- `POST /api/executions/{execution_id}/rerun`
-- `GET /api/health`
+- `POST /webhook/gitlab` & `POST /api/webhook/gitlab` — Global GitLab webhook receiver
+- `POST /webhook/gitlab/{repo_slug}` & `POST /api/webhook/gitlab/{repo_slug}` — Per-repository GitLab webhook receiver
+- `POST /hooks/local` & `POST /hooks/local/{repo_slug}` (also `/api/hooks/local*`) — Local Git hook receivers
+- `POST /api/webhook/simulate` — Trigger a simulated end-to-end local pipeline run (authenticated)
+- `GET /api/executions` — List pipeline executions
+- `GET /api/executions/{execution_id}` — Fetch execution details and step results
+- `POST /api/executions/{execution_id}/rerun` — Re-run an execution
+- `POST /api/executions/{execution_id}/steps/{step_index}/action` — Perform a step action (`confirm`, `cancel`, `rerun`, `set_ok`)
+- `GET /api/executions/{execution_id}/stream` — Server-Sent Events stream for live logs
+- `GET /api/repositories` & `GET /api/repositories/{repo_id}/tree` — Repository listing and tree browsing
+- `GET /api/queue` & `GET /api/recent-activity` — Worker queue snapshot and activity feed
+- `GET /api/health` — Health check endpoint
 
 ## Project Structure
-
-The repository currently contains application code, deployment assets, tests, and both Python and Node project metadata. **[1](https://github.com/Kai78/foxpipe/)** **[2](https://raw.githubusercontent.com/Kai78/foxpipe/main/pyproject.toml)** **[8](https://raw.githubusercontent.com/Kai78/foxpipe/main/package.json)**
 
 ```text
 .
@@ -339,11 +444,11 @@ The repository currently contains application code, deployment assets, tests, an
 
 ## Security Notes
 
-Before using `foxpipe` in production, review the webhook secret, SSH private key permissions, allowed GitLab hosts, host key verification mode, LDAP configuration, reverse proxy / TLS setup, database credential handling, and file permissions for `config.yaml`, `runner.env`, and `keys/`. **[7](https://raw.githubusercontent.com/Kai78/foxpipe/main/app/git_service.py)** **[9](https://raw.githubusercontent.com/Kai78/foxpipe/main/config.example.yaml)** **[12](https://raw.githubusercontent.com/Kai78/foxpipe/main/deploy/runner.env.example)** **[15](https://raw.githubusercontent.com/Kai78/foxpipe/main/deploy/foxpipe.service)**
+Before using `foxpipe` in production, set strong values for `SESSION_SECRET_KEY`, `FOXPIPE_SECRETS_KEY`, and your GitLab webhook secret token(s), restrict `webhook.allowed_repo_hosts`, review `ssh.strict_host_key_checking` and `keys/` permissions (`0700` dir, `0600` private key), configure TLS via a reverse proxy, scope `FORWARDED_ALLOW_IPS`, and verify file permissions on `config.yaml` and environment files.
 
 ## Typical Use Cases
 
-`foxpipe` fits lightweight internal automation after GitLab pushes, local execution of repository-defined validation jobs, webhook-driven operations tooling, and auditable replacement of ad-hoc shell automation. **[3](https://raw.githubusercontent.com/Kai78/foxpipe/main/app/routers/webhook.py)** **[6](https://raw.githubusercontent.com/Kai78/foxpipe/main/app/worker.py)**
+`foxpipe` fits lightweight internal automation triggered by GitLab pushes, tags, or merge requests, local execution of repository-defined `.gitlab-ci.yml` validation jobs, webhook-driven operations tooling, and auditable replacement of ad-hoc shell automation.
 
 ## Contributing
 
