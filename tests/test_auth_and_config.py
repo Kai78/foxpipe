@@ -959,13 +959,15 @@ def test_recent_activity_drawer_and_last_10_webhooks(tmp_path: Path) -> None:
         assert events[0]["triggered_by_username"] == "dev11"
         assert events[0]["status"] in {"succeeded", "failed", "running", "queued"}
 
-        # Dashboard SSR drawer renders those 10 events and omits the 2 oldest ones (00, 01)
+        # Dashboard SSR drawer renders hidden by default and shows the 10 events, omitting the 2 oldest ones (00, 01)
         dash = client.get("/")
         assert dash.status_code == 200
         assert 'id="recent-activity-drawer"' in dash.text
         drawer_start = dash.text.index('id="recent-activity-drawer"')
         drawer_end = dash.text.index("</aside>", drawer_start)
         drawer_html = dash.text[drawer_start:drawer_end]
+        assert 'aria-hidden="true"' in drawer_html
+        assert "\n      hidden\n" in drawer_html or " hidden" in drawer_html
         assert "Last 10 webhook events received" in drawer_html
         assert "platform/svc-11" in drawer_html
         assert "Developer 11" in drawer_html

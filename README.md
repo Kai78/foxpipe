@@ -87,7 +87,7 @@ chmod 700 keys
 npm run dev
 ```
 
-`npm run dev` starts the Node.js/Express bootstrap layer (`server.ts`), launches the Python 3.11 FastAPI backend (`run.py`), waits for `/api/health`, and proxies requests on port `3000`. In Docker and `systemd` deployments, the compiled Tailwind CSS bundle (`app/static/css/styles.css`) is served directly by FastAPI via `run.py` without the Node.js proxy layer.
+`npm run dev` starts the Node.js/Express bootstrap layer (`server.ts`), builds the Tailwind CSS bundle (`app/static/css/styles.css`) automatically if missing or outdated, launches the Python 3.11 FastAPI backend (`run.py`), waits for `/api/health`, and proxies requests on port `3000`. If you start `python run.py` directly without `npm run dev`, run `npm run build` once first so `app/static/css/styles.css` is generated. In Docker and `systemd` deployments, the compiled Tailwind CSS bundle (`app/static/css/styles.css`) is served directly by FastAPI via `run.py` without the Node.js proxy layer.
 
 ## Architecture
 

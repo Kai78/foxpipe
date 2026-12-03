@@ -26,7 +26,7 @@
       rel="stylesheet"
     />
     <link rel="icon" type="image/png" href="/static/img/default_logo.png?v=2" />
-    <link rel="stylesheet" href="/static/css/styles.css?v=5" />
+    <link rel="stylesheet" href="/static/css/styles.css?v=6" />
     {% block head_extra %}{% endblock %}
   </head>
   <body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased selection:bg-blue-100 selection:text-blue-900 dark:selection:bg-blue-900 dark:selection:text-blue-100 transition-colors duration-150 overflow-hidden">
@@ -261,6 +261,7 @@
     <!-- Recent Activity Slide-Over Drawer -->
     <div
       id="recent-activity-backdrop"
+      hidden
       class="fixed inset-0 z-40 bg-slate-900/40 dark:bg-black/60 hidden"
       onclick="toggleRecentActivityDrawer(false)"
     ></div>
@@ -270,7 +271,8 @@
       aria-modal="true"
       aria-label="Recent Activity"
       aria-hidden="true"
-      class="fixed inset-y-0 right-0 z-50 w-full max-w-sm bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-xl flex flex-col transform translate-x-full transition-transform duration-200"
+      hidden
+      class="fixed inset-y-0 right-0 z-50 w-full max-w-sm bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-xl hidden flex-col transform translate-x-full transition-transform duration-200"
     >
       <div class="h-16 px-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
         <div class="min-w-0">
@@ -1011,15 +1013,34 @@
         } catch (_e) {}
       }
 
+      let recentActivityCloseTimer = null;
+
+      function hideRecentActivityDrawerElement(drawer) {
+        if (!drawer) return;
+        drawer.classList.add("hidden");
+        drawer.classList.remove("flex");
+        drawer.hidden = true;
+      }
+
       function toggleRecentActivityDrawer(open) {
         const drawer = document.getElementById("recent-activity-drawer");
         const backdrop = document.getElementById("recent-activity-backdrop");
         const btn = document.getElementById("recent-activity-toggle-btn");
         if (!drawer || !backdrop) return;
 
+        if (recentActivityCloseTimer !== null) {
+          clearTimeout(recentActivityCloseTimer);
+          recentActivityCloseTimer = null;
+        }
+
         if (open) {
+          drawer.hidden = false;
+          drawer.classList.remove("hidden");
+          drawer.classList.add("flex");
+          void drawer.offsetWidth;
           drawer.classList.remove("translate-x-full");
           drawer.setAttribute("aria-hidden", "false");
+          backdrop.hidden = false;
           backdrop.classList.remove("hidden");
           if (btn) btn.setAttribute("aria-expanded", "true");
           refreshRecentActivity();
@@ -1030,10 +1051,24 @@
           drawer.classList.add("translate-x-full");
           drawer.setAttribute("aria-hidden", "true");
           backdrop.classList.add("hidden");
+          backdrop.hidden = true;
           if (btn) btn.setAttribute("aria-expanded", "false");
           if (recentActivityTimer !== null) {
             clearInterval(recentActivityTimer);
             recentActivityTimer = null;
+          }
+          const style = window.getComputedStyle ? window.getComputedStyle(drawer) : null;
+          const durationSec = style ? parseFloat(style.transitionDuration || "0") : 0;
+          const isFixed = style ? style.position === "fixed" : false;
+          if (!isFixed || !Number.isFinite(durationSec) || durationSec <= 0) {
+            hideRecentActivityDrawerElement(drawer);
+          } else {
+            recentActivityCloseTimer = setTimeout(() => {
+              recentActivityCloseTimer = null;
+              if (drawer.getAttribute("aria-hidden") === "true") {
+                hideRecentActivityDrawerElement(drawer);
+              }
+            }, Math.min(300, Math.round(durationSec * 1000) + 20));
           }
         }
       }

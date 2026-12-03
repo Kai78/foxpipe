@@ -77,7 +77,7 @@ database:
   # Database vendor: "sqlite" (default), "postgresql", or "mariadb"
   engine: "sqlite"
   # Active SQLite database file path (changeable via config or dashboard)
-  sqlite_path: "data/pipeline_audit.db"
+  sqlite_path: "data/foxpipe.db"
   # Allowed parent directory for runtime SQLite database switching
   allowed_dir: "data"
   # Enable SQLite WAL mode for concurrent read/write performance
@@ -85,7 +85,7 @@ database:
   # External SQL server settings (used when engine is "postgresql" or "mariadb")
   host: "127.0.0.1"
   port: 5432
-  name: "pipeline_audit"
+  name: "foxpipe"
   user: "foxpipe"
   # Runtime environment variable holding the PostgreSQL / MariaDB password
   password_env: "RUNNER_DB_PASSWORD"

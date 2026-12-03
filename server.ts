@@ -151,7 +151,32 @@ async function waitForPythonHealth(timeoutMs = 25000): Promise<void> {
   throw new Error('Timed out waiting for Python 3.11 FastAPI server.');
 }
 
+function ensureStylesheetBuilt(): void {
+  const stylesPath = path.resolve(process.cwd(), 'app/static/css/styles.css');
+  const cssInputs = [
+    path.resolve(process.cwd(), 'src/index.css'),
+    path.resolve(process.cwd(), 'app/templates/base.html'),
+    path.resolve(process.cwd(), 'app/templates/login.html'),
+  ];
+  let needsBuild = !fs.existsSync(stylesPath);
+  if (!needsBuild) {
+    const stylesMtime = fs.statSync(stylesPath).mtimeMs;
+    needsBuild = cssInputs.some((p) => fs.existsSync(p) && fs.statSync(p).mtimeMs > stylesMtime);
+  }
+  if (!needsBuild) return;
+
+  console.log('Building Tailwind CSS bundle (app/static/css/styles.css)...');
+  const viteBin = path.resolve(process.cwd(), 'node_modules/.bin/vite');
+  const cmd = fs.existsSync(viteBin) ? viteBin : 'npx';
+  const args = fs.existsSync(viteBin) ? ['build'] : ['vite', 'build'];
+  const build = spawnSync(cmd, args, { stdio: 'inherit' });
+  if (build.status !== 0) {
+    console.warn(`Tailwind CSS build exited with status ${build.status ?? 'unknown'}.`);
+  }
+}
+
 async function bootstrap() {
+  ensureStylesheetBuilt();
   pythonProcess = startPythonServer();
   await waitForPythonHealth();
 

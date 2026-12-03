@@ -47,7 +47,7 @@ pipeline:
 
 database:
   engine: "sqlite"
-  sqlite_path: "data/pipeline_audit.db"
+  sqlite_path: "data/foxpipe.db"
   allowed_dir: "data"
   wal_mode: true
 

@@ -82,12 +82,12 @@ class DatabaseConfig:
     """Changeable audit database configuration (SQLite default, PostgreSQL, or MariaDB)."""
 
     engine: str = "sqlite"  # "sqlite" | "postgresql" | "mariadb"
-    sqlite_path: str = "data/pipeline_audit.db"
+    sqlite_path: str = "data/foxpipe.db"
     allowed_dir: str = "data"
     wal_mode: bool = True
     host: str = "127.0.0.1"
     port: int = 5432
-    name: str = "pipeline_audit"
+    name: str = "foxpipe"
     user: str = "foxpipe"
     password_env: str = "RUNNER_DB_PASSWORD"
     ssl_mode: str = "prefer"
@@ -308,7 +308,7 @@ def validate_database_vendor_config(
         "engine": clean_engine,
         "host": clean_host or "127.0.0.1",
         "port": max(1, min(65535, int(port))),
-        "name": clean_name or "pipeline_audit",
+        "name": clean_name or "foxpipe",
         "user": clean_user or "foxpipe",
         "password_env": clean_pw_env,
         "ssl_mode": clean_ssl if clean_ssl in SUPPORTED_DB_SSL_MODES else "prefer",
@@ -442,12 +442,12 @@ def load_config(config_path: str | Path | None = None) -> AppConfig:
         ),
         database=DatabaseConfig(
             engine=raw_engine,
-            sqlite_path=db_path_override or str(db_raw.get("sqlite_path", "data/pipeline_audit.db")),
+            sqlite_path=db_path_override or str(db_raw.get("sqlite_path", "data/foxpipe.db")),
             allowed_dir=str(db_raw.get("allowed_dir", "data")),
             wal_mode=bool(db_raw.get("wal_mode", True)),
             host=str(db_raw.get("host", "127.0.0.1")),
             port=int(db_raw.get("port", default_port)),
-            name=str(db_raw.get("name", "pipeline_audit")),
+            name=str(db_raw.get("name", "foxpipe")),
             user=str(db_raw.get("user", "foxpipe")),
             password_env=str(db_raw.get("password_env", "RUNNER_DB_PASSWORD")),
             ssl_mode=str(db_raw.get("ssl_mode", "prefer")),
