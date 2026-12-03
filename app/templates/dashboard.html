@@ -37,29 +37,29 @@
   {% endif %}
 
   <!-- 4-Column Summary KPI Row -->
-  <section class="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Execution Metrics">
+  <section class="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Execution Metrics">
     <a
       href="/?status_filter=all{% if selected_repo_id %}&repo_id={{ selected_repo_id | urlencode }}{% endif %}"
-      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-xl p-3.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-slate-300 dark:hover:border-slate-700 rounded-xl p-4 sm:p-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
     >
       <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Executions</div>
       <div class="mt-1 font-mono tabular-nums text-xl font-semibold text-slate-900 dark:text-slate-100">{{ stats.total }}</div>
     </a>
     <a
       href="/?status_filter=succeeded{% if selected_repo_id %}&repo_id={{ selected_repo_id | urlencode }}{% endif %}"
-      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-800 rounded-xl p-3.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-emerald-300 dark:hover:border-emerald-800 rounded-xl p-4 sm:p-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
     >
       <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Succeeded</div>
       <div class="mt-1 font-mono tabular-nums text-xl font-semibold text-emerald-700 dark:text-emerald-400">{{ stats.succeeded }}</div>
     </a>
     <a
       href="/?status_filter=failed{% if selected_repo_id %}&repo_id={{ selected_repo_id | urlencode }}{% endif %}"
-      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-800 rounded-xl p-3.5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+      class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 hover:border-rose-300 dark:hover:border-rose-800 rounded-xl p-4 sm:p-5 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
     >
       <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Failed</div>
       <div class="mt-1 font-mono tabular-nums text-xl font-semibold text-rose-700 dark:text-rose-400">{{ stats.failed }}</div>
     </a>
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5">
+    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5">
       <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Average Duration</div>
       <div class="mt-1 font-mono tabular-nums text-xl font-semibold text-slate-900 dark:text-slate-100">
         {{ stats.avg_duration_ms | duration_fmt }}
@@ -105,11 +105,11 @@
               <button
                 type="button"
                 onclick="selectStreamExecution('{{ item.id }}', true)"
-                class="px-2.5 py-1 font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors"
+                class="px-2.5 py-1 font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0"
               >
                 Stream
               </button>
-              <a href="/executions/{{ item.id }}" class="font-medium text-blue-700 dark:text-blue-400 hover:underline">Inspect</a>
+              <a href="/executions/{{ item.id }}" class="font-medium text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0">Inspect</a>
             </div>
           </div>
         {% endfor %}
@@ -128,11 +128,11 @@
               <button
                 type="button"
                 onclick="selectStreamExecution('{{ item.id }}', true)"
-                class="px-2.5 py-1 font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors"
+                class="px-2.5 py-1 font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0"
               >
                 Stream
               </button>
-              <a href="/executions/{{ item.id }}" class="font-medium text-blue-700 dark:text-blue-400 hover:underline">Inspect</a>
+              <a href="/executions/{{ item.id }}" class="font-medium text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0">Inspect</a>
             </div>
           </div>
         {% endfor %}
@@ -142,7 +142,7 @@
 
   <!-- Filter & Search Toolbar + Executions Table -->
   <section class="flex-1 min-h-[240px] lg:min-h-[180px] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden" aria-label="Execution History">
-    <form method="get" action="/" class="shrink-0 p-3 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+    <form method="get" action="/" class="shrink-0 p-3.5 sm:px-4 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
       <div class="flex flex-wrap items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
         {% set statuses = [('all', 'All'), ('succeeded', 'Succeeded'), ('failed', 'Failed'), ('running', 'Running'), ('queued', 'Queued')] %}
         {% for key, label in statuses %}
@@ -182,13 +182,13 @@
           <option value="tag_push" {% if event_filter == 'tag_push' %}selected{% endif %}>Tag Push</option>
         </select>
 
-        <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+        <div class="flex items-center gap-2 w-full sm:w-auto min-w-0">
           <input
             type="search"
             name="q"
             value="{{ search_query }}"
             placeholder="Search branch, user, commit..."
-            class="min-w-[10rem] flex-1 sm:flex-initial sm:w-52 px-2.5 py-1.5 text-xs sm:text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            class="min-w-0 flex-1 sm:flex-initial sm:w-52 px-2.5 py-1.5 text-xs sm:text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           />
           <button
             type="submit"
@@ -199,7 +199,7 @@
           {% if has_active_filters %}
             <a
               href="/"
-              class="px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors whitespace-nowrap"
+              class="px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               Reset
             </a>
@@ -351,7 +351,7 @@
             {% if page > 1 %}
               <a
                 href="/?status_filter={{ status_filter }}&event={{ event_filter }}&q={{ search_query | urlencode }}{% if selected_repo_id %}&repo_id={{ selected_repo_id | urlencode }}{% endif %}&page={{ page - 1 }}"
-                class="px-3 py-1 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium"
+                class="px-3 py-1 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium whitespace-nowrap shrink-0"
               >
                 Previous
               </a>
@@ -359,7 +359,7 @@
             {% if has_next %}
               <a
                 href="/?status_filter={{ status_filter }}&event={{ event_filter }}&q={{ search_query | urlencode }}{% if selected_repo_id %}&repo_id={{ selected_repo_id | urlencode }}{% endif %}&page={{ page + 1 }}"
-                class="px-3 py-1 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium"
+                class="px-3 py-1 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md hover:bg-slate-50 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-200 font-medium whitespace-nowrap shrink-0"
               >
                 Next
               </a>
@@ -368,7 +368,7 @@
         </div>
       {% endif %}
     {% else %}
-      <div class="flex-1 flex flex-col items-center justify-center p-6 text-center max-w-lg mx-auto">
+      <div class="flex-1 flex flex-col items-center justify-center p-8 sm:p-10 text-center max-w-xl mx-auto">
         {% if has_active_filters %}
           <h2 class="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">No matching pipeline executions</h2>
           <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">
@@ -407,7 +407,7 @@
   <!-- Real-Time Pipeline Log Stream Viewer (auto-expands on active runs or when clicking Stream) -->
   {% set has_live_run = has_queue_activity or (executions | selectattr('status.value', 'in', ['queued', 'cloning', 'running']) | list | length > 0) %}
   <section id="live-log-panel" class="shrink-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden" aria-label="Real-Time Log Stream">
-    <div class="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
+    <div class="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
       <div class="flex items-center gap-3 min-w-0">
         <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">Live Log Stream</h2>
         <span id="stream-status-label" class="font-mono text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
@@ -415,7 +415,7 @@
         </span>
       </div>
 
-      <div class="flex flex-wrap items-center gap-2">
+      <div class="flex flex-col sm:flex-row sm:items-center sm:justify-end gap-2 w-full lg:w-auto min-w-0">
         <select
           id="stream-execution-select"
           onchange="selectStreamExecution(this.value, false)"
@@ -437,46 +437,50 @@
           {% endif %}
         </select>
 
-        <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 select-none cursor-pointer whitespace-nowrap px-1">
-          <input id="stream-autoscroll" type="checkbox" checked class="rounded border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-blue-700 focus:ring-blue-600" />
-          <span>Auto-scroll</span>
-        </label>
+        <div class="flex flex-wrap items-center justify-between sm:justify-end gap-2 shrink-0">
+          <label class="inline-flex items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300 select-none cursor-pointer whitespace-nowrap px-1">
+            <input id="stream-autoscroll" type="checkbox" checked class="rounded border-slate-300 dark:border-slate-700 dark:bg-slate-950 text-blue-700 focus:ring-blue-600" />
+            <span>Auto-scroll</span>
+          </label>
 
-        <button
-          type="button"
-          id="stream-pause-btn"
-          onclick="toggleStreamPause()"
-          class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-        >
-          Pause
-        </button>
+          <div class="inline-flex items-center gap-1.5 shrink-0">
+            <button
+              type="button"
+              id="stream-pause-btn"
+              onclick="toggleStreamPause()"
+              class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            >
+              Pause
+            </button>
 
-        <button
-          type="button"
-          onclick="clearStreamViewer()"
-          class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-        >
-          Clear
-        </button>
+            <button
+              type="button"
+              onclick="clearStreamViewer()"
+              class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            >
+              Clear
+            </button>
 
-        <a
-          id="stream-inspect-link"
-          href="{% if executions %}/executions/{{ executions[0].id }}{% else %}#{% endif %}"
-          class="px-2.5 py-1 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 rounded-lg transition-colors whitespace-nowrap {% if not executions %}hidden{% endif %}"
-        >
-          Inspect Run
-        </a>
+            <a
+              id="stream-inspect-link"
+              href="{% if executions %}/executions/{{ executions[0].id }}{% else %}#{% endif %}"
+              class="px-2.5 py-1 text-xs font-medium text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 hover:bg-blue-100 dark:hover:bg-blue-900/60 rounded-lg transition-colors whitespace-nowrap shrink-0 {% if not executions %}hidden{% endif %}"
+            >
+              Inspect Run
+            </a>
 
-        <button
-          type="button"
-          id="live-log-toggle-btn"
-          onclick="setLiveLogExpanded()"
-          aria-expanded="{{ 'true' if has_live_run else 'false' }}"
-          aria-controls="live-log-body"
-          class="px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-        >
-          {{ 'Collapse' if has_live_run else 'Expand' }}
-        </button>
+            <button
+              type="button"
+              id="live-log-toggle-btn"
+              onclick="setLiveLogExpanded()"
+              aria-expanded="{{ 'true' if has_live_run else 'false' }}"
+              aria-controls="live-log-body"
+              class="px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            >
+              {{ 'Collapse' if has_live_run else 'Expand' }}
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 
@@ -500,7 +504,7 @@
 
       <div
         id="stream-terminal"
-        class="bg-slate-950 text-slate-100 font-mono text-xs leading-relaxed h-36 overflow-y-auto p-3 space-y-0.5"
+        class="bg-slate-950 text-slate-100 font-mono text-xs leading-relaxed h-44 overflow-y-auto p-4 space-y-0.5"
         role="log"
         aria-live="polite"
       >
@@ -783,13 +787,13 @@
         const streamBtn = document.createElement("button");
         streamBtn.type = "button";
         streamBtn.className =
-          "px-2.5 py-1 font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors";
+          "px-2.5 py-1 font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0";
         streamBtn.textContent = "Stream";
         streamBtn.onclick = () => selectStreamExecution(item.id, true);
 
         const inspectLink = document.createElement("a");
         inspectLink.href = `/executions/${encodeURIComponent(item.id)}`;
-        inspectLink.className = "font-medium text-blue-700 dark:text-blue-400 hover:underline";
+        inspectLink.className = "font-medium text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0";
         inspectLink.textContent = "Inspect";
 
         right.appendChild(streamBtn);

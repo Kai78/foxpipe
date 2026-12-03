@@ -71,13 +71,13 @@
   {% endif %}
 
   <!-- Column-Based Repository Workspace (Consistent with /repositories Split Layout) -->
-  <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-1 gap-4 overflow-y-auto lg:overflow-hidden">
+  <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-1 gap-4 sm:gap-5 overflow-y-auto lg:overflow-hidden">
     <!-- Left Column: Repository Overview & Section Navigation -->
     <aside
       aria-label="Repository overview and sections"
-      class="lg:col-span-4 min-h-0 max-h-[40vh] lg:max-h-none flex flex-col bg-white/70 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden"
+      class="lg:col-span-4 xl:col-span-3 min-h-0 max-h-[42vh] lg:max-h-none flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden"
     >
-      <div class="shrink-0 px-4 py-2.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+      <div class="shrink-0 px-4 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
         <div class="min-w-0">
           <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{{ repo.name }}</h2>
           <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">{{ repo.namespace }} · {{ repo.slug }}</div>
@@ -93,10 +93,10 @@
         </div>
       </div>
 
-      <div class="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
+      <div class="flex-1 min-h-0 overflow-y-auto">
         <!-- Workspace Sections -->
         <nav
-          class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 flex flex-row lg:flex-col gap-1 overflow-x-auto lg:overflow-x-visible"
+          class="p-3 flex flex-row lg:flex-col gap-1 overflow-x-auto lg:overflow-x-visible border-b border-slate-200 dark:border-slate-800"
           aria-label="Repository sections"
         >
           {% set repo_tabs = [
@@ -121,8 +121,8 @@
           {% endfor %}
         </nav>
 
-        <!-- Repository Details Card -->
-        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-2.5">
+        <!-- Repository Details Section -->
+        <div class="p-4 space-y-3">
           {% if repo.description %}
             <p class="text-xs text-slate-600 dark:text-slate-400">{{ repo.description }}</p>
           {% endif %}
@@ -213,7 +213,7 @@
     </aside>
 
     <!-- Right Column: Active Section Content -->
-    <div class="lg:col-span-8 min-h-[26rem] lg:min-h-0 flex flex-col lg:overflow-hidden">
+    <div class="lg:col-span-8 xl:col-span-9 min-h-[26rem] lg:min-h-0 flex flex-col lg:overflow-hidden">
       <div class="{% if active_tab == 'files' %}flex-1 min-h-0 flex flex-col lg:overflow-hidden{% else %}flex-1 min-h-0 lg:overflow-y-auto space-y-5 pr-0.5{% endif %}">
   <!-- TAB: FILES -->
   {% if active_tab == 'files' %}
@@ -269,31 +269,33 @@
           {% endfor %}
         </div>
 
-        <div class="flex flex-wrap items-center gap-2">
+        <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full lg:w-auto min-w-0">
           <input type="hidden" name="status_filter" value="{{ status_filter }}" />
           <select
             name="event"
             onchange="this.form.submit()"
-            class="px-3 py-1.5 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+            class="max-w-full min-w-0 px-3 py-1.5 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
           >
             <option value="all" {% if event_filter == 'all' %}selected{% endif %}>All Events</option>
             <option value="push" {% if event_filter == 'push' %}selected{% endif %}>Push</option>
             <option value="merge_request" {% if event_filter == 'merge_request' %}selected{% endif %}>Merge Request</option>
             <option value="tag_push" {% if event_filter == 'tag_push' %}selected{% endif %}>Tag Push</option>
           </select>
-          <input
-            type="search"
-            name="q"
-            value="{{ search_query }}"
-            placeholder="Search branch, user, commit..."
-            class="w-52 px-3 py-1.5 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
-          />
-          <button
-            type="submit"
-            class="px-3.5 py-1.5 text-sm font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors"
-          >
-            Filter
-          </button>
+          <div class="flex items-center gap-2 w-full sm:w-auto min-w-0">
+            <input
+              type="search"
+              name="q"
+              value="{{ search_query }}"
+              placeholder="Search branch, user, commit..."
+              class="min-w-0 flex-1 sm:flex-initial sm:w-48 px-3 py-1.5 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+            />
+            <button
+              type="submit"
+              class="px-3.5 py-1.5 text-sm font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              Filter
+            </button>
+          </div>
         </div>
       </form>
 
@@ -662,10 +664,10 @@
             />
           </div>
           {% if can_maintain %}
-            <div class="flex justify-end">
+            <div class="pt-2 border-t border-slate-200 dark:border-slate-800 flex justify-end">
               <button
                 type="submit"
-                class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
+                class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 Save Listener &amp; Webhook Settings
               </button>
@@ -677,20 +679,20 @@
       <!-- Local Git Hooks Integration & Installer -->
       <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
         <div class="pb-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
-          <div>
+          <div class="min-w-0">
             <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Local Git Hooks Setup</h2>
             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Trigger pipelines automatically on local <code class="font-mono">git push</code> (<code class="font-mono">post-receive</code>) or <code class="font-mono">git commit</code> (<code class="font-mono">post-commit</code>) without external GitLab webhooks.
             </p>
           </div>
-          <div class="flex items-center gap-2 text-xs font-mono">
-            <code class="px-2.5 py-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-slate-800 dark:text-slate-200">
+          <div class="flex flex-wrap items-center gap-2 text-xs font-mono min-w-0 max-w-full">
+            <code class="px-2.5 py-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-slate-800 dark:text-slate-200 truncate max-w-full" title="POST {{ repo_local_hook_url }}">
               POST {{ repo_local_hook_url }}
             </code>
             <button
               type="button"
               onclick="copyTextValue({{ repo_local_hook_url | tojson }}, this)"
-              class="px-2.5 py-1 font-sans text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors"
+              class="px-2.5 py-1 font-sans text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0"
             >
               Copy URL
             </button>
@@ -722,7 +724,7 @@
                     <input type="hidden" name="hook_type" value="{{ hk.hook_type }}" />
                     <button
                       type="submit"
-                      class="w-full px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                      class="w-full px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                     >
                       {% if hk.managed_by_foxpipe %}Reinstall{% else %}Install{% endif %} {{ hk.hook_type }}
                     </button>
@@ -740,7 +742,7 @@
               <button
                 type="button"
                 onclick="copyTextValue(postReceiveScriptText, this)"
-                class="px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                class="px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
                 Copy Script
               </button>
@@ -754,7 +756,7 @@
               <button
                 type="button"
                 onclick="copyTextValue(postCommitScriptText, this)"
-                class="px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                class="px-2 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
                 Copy Script
               </button>
@@ -766,8 +768,8 @@
 
       <!-- Per-Repository Payload Debugger -->
       {% if executions or selected_webhook_record %}
-        <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <section class="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+        <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
+          <section class="lg:col-span-4 xl:col-span-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
             <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <h3 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Repository Deliveries</h3>
               <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{{ executions | length }}</span>
@@ -791,7 +793,7 @@
             </div>
           </section>
 
-          <section class="lg:col-span-8 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+          <section class="lg:col-span-8 xl:col-span-9 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
             {% if selected_webhook_record %}
               <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
                 <div>
@@ -802,24 +804,24 @@
                     {{ webhook_diagnostics.payload_lines }} lines · {{ webhook_diagnostics.payload_bytes }} bytes · {{ webhook_diagnostics.variable_count }} CI vars
                   </div>
                 </div>
-                <div class="flex items-center gap-2">
+                <div class="flex flex-wrap items-center gap-2 shrink-0">
                   <button
                     type="button"
                     onclick="copyTextValue(rawRepoPrettyJson, this)"
-                    class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md"
+                    class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md whitespace-nowrap shrink-0"
                   >
                     Copy JSON
                   </button>
                   <a
                     href="/webhooks/debugger/{{ selected_webhook_record.id }}/payload.json"
                     download="webhook-{{ selected_webhook_record.id }}.json"
-                    class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md"
+                    class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md whitespace-nowrap shrink-0"
                   >
                     Download JSON
                   </a>
                   <a
                     href="/executions/{{ selected_webhook_record.id }}"
-                    class="px-2.5 py-1 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-md"
+                    class="px-2.5 py-1 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-md whitespace-nowrap shrink-0"
                   >
                     Inspect Run
                   </a>
@@ -884,11 +886,11 @@
                     </td>
                     <td class="py-3 px-4">
                       {% if can_admin_repo %}
-                        <form method="post" action="/repositories/{{ repo.id }}/users/{{ acc.username | urlencode }}/role" class="inline-flex items-center gap-2">
+                        <form method="post" action="/repositories/{{ repo.id }}/users/{{ acc.username | urlencode }}/role" class="inline-flex items-center gap-2 max-w-full min-w-0">
                           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                           <select
                             name="repo_role"
-                            class="px-2.5 py-1 text-xs font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
+                            class="min-w-0 px-2.5 py-1 text-xs font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
                           >
                             {% for rname in ['viewer', 'operator', 'maintainer', 'admin'] %}
                               <option value="{{ rname }}" {% if acc.role == rname %}selected{% endif %}>{{ rname }}</option>
@@ -896,7 +898,7 @@
                           </select>
                           <button
                             type="submit"
-                            class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md"
+                            class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md whitespace-nowrap shrink-0"
                           >
                             Update
                           </button>
@@ -914,7 +916,7 @@
                           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                           <button
                             type="submit"
-                            class="px-2.5 py-1 text-xs font-medium text-rose-700 dark:text-rose-300 bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-900 hover:bg-rose-50 dark:hover:bg-rose-950/60 rounded-md"
+                            class="px-2.5 py-1 text-xs font-medium text-rose-700 dark:text-rose-300 bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-900 hover:bg-rose-50 dark:hover:bg-rose-950/60 rounded-md whitespace-nowrap shrink-0"
                           >
                             Remove
                           </button>
@@ -967,12 +969,14 @@
                     <option value="admin">admin (+ manage repo users)</option>
                   </select>
                 </div>
-                <button
-                  type="submit"
-                  class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
-                >
-                  Assign User
-                </button>
+                <div class="pt-1 flex justify-end">
+                  <button
+                    type="submit"
+                    class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                  >
+                    Assign User
+                  </button>
+                </div>
               </form>
             {% else %}
               <p class="text-xs text-slate-500 dark:text-slate-400">
@@ -1048,12 +1052,14 @@
                   <option value="admin">admin</option>
                 </select>
               </div>
-              <button
-                type="submit"
-                class="px-4 py-2 text-sm font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 rounded-lg transition-colors"
-              >
-                Create &amp; Assign User
-              </button>
+              <div class="pt-1 flex justify-end">
+                <button
+                  type="submit"
+                  class="px-4 py-2 text-sm font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+                >
+                  Create &amp; Assign User
+                </button>
+              </div>
             </form>
           </section>
         </div>
@@ -1307,10 +1313,10 @@
           </div>
 
           {% if can_maintain %}
-            <div class="pt-3 flex justify-end">
+            <div class="pt-3 border-t border-slate-200 dark:border-slate-800 flex justify-end">
               <button
                 type="submit"
-                class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
+                class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 Save Repository Configuration
               </button>
@@ -1332,16 +1338,16 @@
               type="button"
               id="delete-repo-arm-btn"
               onclick="armDeleteRepository()"
-              class="px-4 py-2 text-sm font-medium text-rose-700 dark:text-rose-300 bg-white dark:bg-slate-800 border border-rose-300 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950/60 rounded-lg transition-colors"
+              class="px-4 py-2 text-sm font-medium text-rose-700 dark:text-rose-300 bg-white dark:bg-slate-800 border border-rose-300 dark:border-rose-800 hover:bg-rose-50 dark:hover:bg-rose-950/60 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               Delete Repository
             </button>
-            <div id="delete-repo-confirm-bar" class="hidden items-center gap-2">
+            <div id="delete-repo-confirm-bar" class="hidden flex-wrap items-center gap-2">
               <form method="post" action="/repositories/{{ repo.id }}/delete" class="inline-block">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <button
                   type="submit"
-                  class="px-4 py-2 text-sm font-medium text-white bg-rose-700 hover:bg-rose-800 rounded-lg transition-colors"
+                  class="px-4 py-2 text-sm font-medium text-white bg-rose-700 hover:bg-rose-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
                 >
                   Confirm Permanent Delete
                 </button>
@@ -1349,7 +1355,7 @@
               <button
                 type="button"
                 onclick="cancelDeleteRepository()"
-                class="px-3 py-2 text-sm font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                class="px-3.5 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 Cancel
               </button>
@@ -1373,54 +1379,56 @@
         </div>
 
         {% if can_maintain %}
-          <form method="post" action="/repositories/{{ repo.id }}/variables/save" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+          <form method="post" action="/repositories/{{ repo.id }}/variables/save" class="flex flex-col xl:flex-row xl:items-end gap-3 bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <input type="hidden" name="var_type" value="secret" />
 
-            <div class="md:col-span-3">
-              <label for="repo_secret_name" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Secret Name</label>
-              <input
-                id="repo_secret_name"
-                name="name"
-                type="text"
-                required
-                maxlength="128"
-                pattern="[A-Za-z_][A-Za-z0-9_]*"
-                placeholder="SERVICE_SECRET_KEY"
-                class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-              />
+            <div class="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="min-w-0">
+                <label for="repo_secret_name" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Secret Name</label>
+                <input
+                  id="repo_secret_name"
+                  name="name"
+                  type="text"
+                  required
+                  maxlength="128"
+                  pattern="[A-Za-z_][A-Za-z0-9_]*"
+                  placeholder="SERVICE_SECRET_KEY"
+                  class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                />
+              </div>
+
+              <div class="min-w-0">
+                <label for="repo_secret_value" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Secret Value (write-only, min 4 chars)</label>
+                <input
+                  id="repo_secret_value"
+                  name="value"
+                  type="password"
+                  required
+                  minlength="4"
+                  autocomplete="new-password"
+                  placeholder="Enter repository secret..."
+                  class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                />
+              </div>
+
+              <div class="min-w-0">
+                <label for="repo_secret_desc" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Description (optional)</label>
+                <input
+                  id="repo_secret_desc"
+                  name="description"
+                  type="text"
+                  maxlength="255"
+                  placeholder="API credential"
+                  class="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                />
+              </div>
             </div>
 
-            <div class="md:col-span-4">
-              <label for="repo_secret_value" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Secret Value (write-only, min 4 chars)</label>
-              <input
-                id="repo_secret_value"
-                name="value"
-                type="password"
-                required
-                minlength="4"
-                autocomplete="new-password"
-                placeholder="Enter repository secret..."
-                class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-              />
-            </div>
-
-            <div class="md:col-span-3">
-              <label for="repo_secret_desc" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Description (optional)</label>
-              <input
-                id="repo_secret_desc"
-                name="description"
-                type="text"
-                maxlength="255"
-                placeholder="API credential"
-                class="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-              />
-            </div>
-
-            <div class="md:col-span-2 flex justify-end">
+            <div class="flex justify-end shrink-0">
               <button
                 type="submit"
-                class="w-full px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
+                class="w-full sm:w-auto px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 Save Secret
               </button>
@@ -1460,7 +1468,7 @@
                         <form method="post" action="/repositories/{{ repo.id }}/variables/delete" class="inline">
                           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                           <input type="hidden" name="name" value="{{ item.name }}" />
-                          <button type="submit" class="px-2.5 py-1 text-xs font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-md transition-colors">
+                          <button type="submit" class="px-2.5 py-1 text-xs font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-md transition-colors whitespace-nowrap shrink-0">
                             Delete
                           </button>
                         </form>
@@ -1489,51 +1497,53 @@
         </div>
 
         {% if can_maintain %}
-          <form method="post" action="/repositories/{{ repo.id }}/variables/save" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+          <form method="post" action="/repositories/{{ repo.id }}/variables/save" class="flex flex-col xl:flex-row xl:items-end gap-3 bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
             <input type="hidden" name="var_type" value="custom" />
 
-            <div class="md:col-span-3">
-              <label for="repo_custom_name" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Variable Name</label>
-              <input
-                id="repo_custom_name"
-                name="name"
-                type="text"
-                required
-                maxlength="128"
-                pattern="[A-Za-z_][A-Za-z0-9_]*"
-                placeholder="TARGET_ENV"
-                class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-              />
+            <div class="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-3 gap-3">
+              <div class="min-w-0">
+                <label for="repo_custom_name" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Variable Name</label>
+                <input
+                  id="repo_custom_name"
+                  name="name"
+                  type="text"
+                  required
+                  maxlength="128"
+                  pattern="[A-Za-z_][A-Za-z0-9_]*"
+                  placeholder="TARGET_ENV"
+                  class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                />
+              </div>
+
+              <div class="min-w-0">
+                <label for="repo_custom_value" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Value</label>
+                <input
+                  id="repo_custom_value"
+                  name="value"
+                  type="text"
+                  placeholder="staging"
+                  class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                />
+              </div>
+
+              <div class="min-w-0">
+                <label for="repo_custom_desc" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Description (optional)</label>
+                <input
+                  id="repo_custom_desc"
+                  name="description"
+                  type="text"
+                  maxlength="255"
+                  placeholder="Deployment environment"
+                  class="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                />
+              </div>
             </div>
 
-            <div class="md:col-span-4">
-              <label for="repo_custom_value" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Value</label>
-              <input
-                id="repo_custom_value"
-                name="value"
-                type="text"
-                placeholder="staging"
-                class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-              />
-            </div>
-
-            <div class="md:col-span-3">
-              <label for="repo_custom_desc" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Description (optional)</label>
-              <input
-                id="repo_custom_desc"
-                name="description"
-                type="text"
-                maxlength="255"
-                placeholder="Deployment environment"
-                class="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-              />
-            </div>
-
-            <div class="md:col-span-2 flex justify-end">
+            <div class="flex justify-end shrink-0">
               <button
                 type="submit"
-                class="w-full px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
+                class="w-full sm:w-auto px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 Save Variable
               </button>
@@ -1563,21 +1573,23 @@
                       {{ item.updated_by or 'maintainer' }} · {{ item.updated_at | ts_fmt }}
                     </td>
                     {% if can_maintain %}
-                      <td class="py-2.5 px-4 text-right whitespace-nowrap space-x-1.5">
-                        <button
-                          type="button"
-                          onclick="prefillCustomVariableForm('repo_custom', {{ item.name | tojson }}, {{ item.value | tojson }}, {{ item.description | tojson }})"
-                          class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors"
-                        >
-                          Edit
-                        </button>
-                        <form method="post" action="/repositories/{{ repo.id }}/variables/delete" class="inline">
-                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                          <input type="hidden" name="name" value="{{ item.name }}" />
-                          <button type="submit" class="px-2.5 py-1 text-xs font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-md transition-colors">
-                            Delete
+                      <td class="py-2.5 px-4 text-right whitespace-nowrap">
+                        <div class="inline-flex items-center justify-end gap-1.5">
+                          <button
+                            type="button"
+                            onclick="prefillCustomVariableForm('repo_custom', {{ item.name | tojson }}, {{ item.value | tojson }}, {{ item.description | tojson }})"
+                            class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+                          >
+                            Edit
                           </button>
-                        </form>
+                          <form method="post" action="/repositories/{{ repo.id }}/variables/delete" class="inline">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                            <input type="hidden" name="name" value="{{ item.name }}" />
+                            <button type="submit" class="px-2.5 py-1 text-xs font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-md transition-colors whitespace-nowrap shrink-0">
+                              Delete
+                            </button>
+                          </form>
+                        </div>
                       </td>
                     {% endif %}
                   </tr>

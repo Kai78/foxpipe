@@ -43,8 +43,8 @@
   {% endif %}
 
   <!-- Toolbar: Search & Default Repository Selector -->
-  <div class="shrink-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-2.5 flex flex-wrap items-center justify-between gap-3">
-    <form method="get" action="/repositories" class="flex flex-wrap items-center gap-2 w-full sm:w-auto">
+  <div class="shrink-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
+    <form method="get" action="/repositories" class="flex items-center gap-2 w-full xl:w-auto xl:flex-1 xl:max-w-md min-w-0">
       <label for="repo-search-input" class="sr-only">Search repositories</label>
       <input
         id="repo-search-input"
@@ -52,18 +52,18 @@
         name="q"
         value="{{ search_query }}"
         placeholder="Search name, slug, namespace..."
-        class="flex-1 min-w-[10rem] sm:flex-initial sm:w-64 px-3 py-1.5 text-xs sm:text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        class="flex-1 min-w-0 px-3 py-1.5 text-xs sm:text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
       />
       <button
         type="submit"
-        class="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        class="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
       >
         Filter
       </button>
       {% if search_query %}
         <a
           href="/repositories"
-          class="px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors whitespace-nowrap"
+          class="px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors whitespace-nowrap shrink-0"
         >
           Reset
         </a>
@@ -71,32 +71,34 @@
     </form>
 
     {% if is_global_admin and all_visible_repos %}
-      <form method="post" action="/repositories/default" class="flex flex-wrap items-center gap-2 shrink-0">
+      <form method="post" action="/repositories/default" class="flex flex-col sm:flex-row sm:items-center gap-2 w-full xl:w-auto min-w-0">
         <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-        <label for="default-repo-selector" class="text-xs font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap">
+        <label for="default-repo-selector" class="text-xs font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap shrink-0">
           Default Repository
           {% if default_repo %}
             <span class="font-mono text-blue-700 dark:text-blue-400">({{ default_repo.slug }})</span>
           {% endif %}
         </label>
-        <select
-          id="default-repo-selector"
-          name="default_repo_id"
-          class="px-2.5 py-1.5 text-xs font-medium bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 max-w-[14rem] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-        >
-          <option value="" {% if not default_repo_id %}selected{% endif %}>None (No Default)</option>
-          {% for mr in all_visible_repos %}
-            <option value="{{ mr.id }}" {% if default_repo_id == mr.id %}selected{% endif %} {% if not mr.is_active %}disabled{% endif %}>
-              {{ mr.name }} ({{ mr.slug }}){% if not mr.is_active %} [Disabled]{% endif %}
-            </option>
-          {% endfor %}
-        </select>
-        <button
-          type="submit"
-          class="px-3 py-1.5 text-xs font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap"
-        >
-          Save Default
-        </button>
+        <div class="flex items-center gap-2 w-full sm:w-auto min-w-0">
+          <select
+            id="default-repo-selector"
+            name="default_repo_id"
+            class="flex-1 sm:flex-initial min-w-0 sm:w-48 max-w-full px-2.5 py-1.5 text-xs font-medium bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+          >
+            <option value="" {% if not default_repo_id %}selected{% endif %}>None (No Default)</option>
+            {% for mr in all_visible_repos %}
+              <option value="{{ mr.id }}" {% if default_repo_id == mr.id %}selected{% endif %} {% if not mr.is_active %}disabled{% endif %}>
+                {{ mr.name }} ({{ mr.slug }}){% if not mr.is_active %} [Disabled]{% endif %}
+              </option>
+            {% endfor %}
+          </select>
+          <button
+            type="submit"
+            class="px-3 py-1.5 text-xs font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+          >
+            Save Default
+          </button>
+        </div>
       </form>
     {% endif %}
   </div>
@@ -105,9 +107,9 @@
     <!-- Configured Repositories High-Level Overview -->
     <section
       aria-label="Configured Repositories"
-      class="flex-1 min-h-[20rem] lg:min-h-0 flex flex-col bg-white/70 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden"
+      class="flex-1 min-h-[20rem] lg:min-h-0 flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden"
     >
-      <div class="shrink-0 px-4 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+      <div class="shrink-0 px-5 py-3.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
         <div>
           <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Configured Repositories</h2>
           <p class="text-xs text-slate-500 dark:text-slate-400">
@@ -117,7 +119,7 @@
         <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400 shrink-0">{{ repo_cards | length }} repos</span>
       </div>
 
-      <div class="flex-1 min-h-0 overflow-y-auto p-4">
+      <div class="flex-1 min-h-0 overflow-y-auto p-4 sm:p-5">
         <div class="grid grid-cols-1 {% if (repo_cards | length) > 2 %}md:grid-cols-2{% endif %} gap-4">
           {% for card in repo_cards %}
             {% set repo = card.repo %}
@@ -126,7 +128,7 @@
               data-repo-card="{{ repo.id }}"
               data-repo-default="{{ '1' if repo.is_default else '0' }}"
               aria-label="Open details for {{ repo.name }}"
-              class="group bg-white dark:bg-slate-900 border {% if repo.is_default %}border-blue-400 dark:border-blue-600{% else %}border-slate-200 dark:border-slate-800{% endif %} hover:border-blue-500 dark:hover:border-blue-400 hover:bg-blue-50/25 dark:hover:bg-slate-800/70 hover:shadow-md rounded-xl p-4 flex flex-col justify-between gap-3.5 transition-all cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              class="group bg-white dark:bg-slate-900 border {% if repo.is_default %}border-blue-400 dark:border-blue-600{% else %}border-slate-200 dark:border-slate-800{% endif %} hover:border-blue-500 dark:hover:border-blue-400 hover:bg-blue-50/25 dark:hover:bg-slate-800/70 rounded-xl p-5 flex flex-col justify-between gap-3.5 transition-colors cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
             >
               <div class="space-y-3">
                 <div class="flex items-start justify-between gap-2">
@@ -213,8 +215,8 @@
       </div>
     </section>
   {% else %}
-    <div class="flex-1 flex items-center justify-center">
-      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl py-12 px-6 text-center max-w-2xl w-full">
+    <div class="flex-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 sm:p-12 flex items-center justify-center">
+      <div class="text-center max-w-2xl w-full">
         <h2 class="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
           {% if search_query %}No repositories matched "{{ search_query }}"{% else %}No repositories configured yet{% endif %}
         </h2>
@@ -230,7 +232,7 @@
             <button
               type="button"
               onclick="openCreateRepoModal()"
-              class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
+              class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               Register Repository
             </button>
@@ -239,7 +241,7 @@
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                 <button
                   type="submit"
-                  class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                  class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
                 >
                   Import Sample Demo Repo
                 </button>
@@ -374,17 +376,17 @@
             <span>Set as default repository</span>
           </label>
 
-          <div class="pt-2 flex items-center justify-end gap-3">
+          <div class="pt-2 flex flex-wrap items-center justify-end gap-3">
             <button
               type="button"
               onclick="closeCreateRepoModal()"
-              class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors"
+              class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               Cancel
             </button>
             <button
               type="submit"
-              class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
+              class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               Create Repository
             </button>

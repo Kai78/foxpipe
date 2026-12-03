@@ -405,7 +405,7 @@
         } else {
           const openBtn = document.createElement("button");
           openBtn.type = "button";
-          openBtn.className = "text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline";
+          openBtn.className = "text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap shrink-0";
           openBtn.textContent = "Open";
           openBtn.addEventListener("click", () => navigate(activeRef, entry.path));
           tdAct.appendChild(openBtn);
@@ -461,7 +461,7 @@
       }
 
       const actions = document.createElement("div");
-      actions.className = "flex items-center gap-2 shrink-0";
+      actions.className = "flex flex-wrap items-center gap-2 shrink-0";
 
       const parentPath = (file.path || "").includes("/")
         ? file.path.slice(0, file.path.lastIndexOf("/"))
@@ -469,7 +469,7 @@
       const backBtn = document.createElement("button");
       backBtn.type = "button";
       backBtn.className =
-        "px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors";
+        "px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0";
       backBtn.textContent = "Back to Folder";
       backBtn.addEventListener("click", () => navigate(activeRef, parentPath));
       actions.appendChild(backBtn);
@@ -478,7 +478,7 @@
         const copyBtn = document.createElement("button");
         copyBtn.type = "button";
         copyBtn.className =
-          "px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors";
+          "px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0";
         copyBtn.textContent = "Copy";
         copyBtn.addEventListener("click", async () => {
           if (window.foxpipeCopyText) {
@@ -491,7 +491,7 @@
       const rawA = document.createElement("a");
       rawA.href = `/repositories/${encodeURIComponent(repoId)}/raw?ref=${encodeURIComponent(activeRef)}&path=${encodeURIComponent(file.path)}`;
       rawA.className =
-        "inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 rounded-md transition-colors";
+        "inline-flex items-center gap-1 px-2.5 py-1 text-xs font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 rounded-md transition-colors whitespace-nowrap shrink-0";
       rawA.appendChild(makeSvgIcon("download", "w-3.5 h-3.5"));
       const rawTxt = document.createElement("span");
       rawTxt.textContent = "Download Raw";

@@ -13,5 +13,31 @@
   html,
   body {
     height: 100%;
+    min-height: 100%;
+    margin: 0;
   }
 }
+
+#app-shell {
+  height: 100vh;
+  height: 100dvh;
+  min-height: 100%;
+}
+
+@media (min-width: 1024px) {
+  #sidebar-nav {
+    position: static;
+    inset: auto;
+    height: 100%;
+    min-height: 100%;
+    align-self: stretch;
+    transform: none;
+  }
+}
+
+#recent-activity-drawer {
+  max-width: min(23rem, calc(100vw - 1.5rem));
+  max-height: min(32rem, calc(100vh - 6rem));
+  max-height: min(32rem, calc(100dvh - 6rem));
+}
+

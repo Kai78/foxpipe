@@ -47,8 +47,8 @@
         class="w-full px-3 py-1.5 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
       />
     </div>
-    <div class="flex flex-wrap items-center gap-2 shrink-0">
-      <div class="hidden xl:flex items-center gap-1.5 text-xs font-mono text-slate-500 dark:text-slate-400 pr-2 border-r border-slate-200 dark:border-slate-800">
+    <div class="flex flex-wrap items-center gap-2 w-full lg:w-auto min-w-0">
+      <div class="hidden xl:flex items-center gap-1.5 text-xs font-mono text-slate-500 dark:text-slate-400 pr-2 border-r border-slate-200 dark:border-slate-800 shrink-0">
         <span><strong class="text-slate-700 dark:text-slate-200">{{ listener_label | default('Webhooks + Local Hooks') }}</strong></span>
         {% if listen_webhooks | default(true) %}
           <code class="px-1.5 py-0.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded text-slate-800 dark:text-slate-200">/webhook/gitlab</code>
@@ -63,7 +63,7 @@
           id="debugger-repo"
           name="repo_id"
           onchange="this.form.submit()"
-          class="px-2.5 py-1.5 text-xs sm:text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+          class="max-w-full min-w-0 px-2.5 py-1.5 text-xs sm:text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
         >
           <option value="">All Repositories</option>
           {% for mr in managed_repos %}
@@ -71,41 +71,45 @@
           {% endfor %}
         </select>
       {% endif %}
-      <label for="debugger-event" class="text-xs font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap">Event</label>
-      <select
-        id="debugger-event"
-        name="event"
-        onchange="this.form.submit()"
-        class="px-2.5 py-1.5 text-xs sm:text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
-      >
-        <option value="all" {% if event_filter == 'all' %}selected{% endif %}>All Events</option>
-        <option value="push" {% if event_filter == 'push' %}selected{% endif %}>Push</option>
-        <option value="tag_push" {% if event_filter == 'tag_push' %}selected{% endif %}>Tag Push</option>
-        <option value="merge_request" {% if event_filter == 'merge_request' %}selected{% endif %}>Merge Request</option>
-      </select>
-      <button
-        type="submit"
-        class="px-3.5 py-1.5 text-xs sm:text-sm font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-      >
-        Filter
-      </button>
-      {% if search_query or event_filter != 'all' or selected_repo_id %}
-        <a
-          href="/webhooks/debugger"
-          class="px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+      <div class="inline-flex items-center gap-2 min-w-0">
+        <label for="debugger-event" class="text-xs font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap shrink-0">Event</label>
+        <select
+          id="debugger-event"
+          name="event"
+          onchange="this.form.submit()"
+          class="max-w-full min-w-0 px-2.5 py-1.5 text-xs sm:text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
         >
-          Clear
-        </a>
-      {% endif %}
+          <option value="all" {% if event_filter == 'all' %}selected{% endif %}>All Events</option>
+          <option value="push" {% if event_filter == 'push' %}selected{% endif %}>Push</option>
+          <option value="tag_push" {% if event_filter == 'tag_push' %}selected{% endif %}>Tag Push</option>
+          <option value="merge_request" {% if event_filter == 'merge_request' %}selected{% endif %}>Merge Request</option>
+        </select>
+      </div>
+      <div class="inline-flex items-center gap-2 shrink-0">
+        <button
+          type="submit"
+          class="px-3.5 py-1.5 text-xs sm:text-sm font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        >
+          Filter
+        </button>
+        {% if search_query or event_filter != 'all' or selected_repo_id %}
+          <a
+            href="/webhooks/debugger"
+            class="px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+          >
+            Clear
+          </a>
+        {% endif %}
+      </div>
     </div>
   </form>
 
   {% if executions or selected_record %}
-    <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 overflow-y-auto lg:overflow-hidden">
+    <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 sm:gap-5 overflow-y-auto lg:overflow-hidden">
       <!-- Left Pane: Recent Deliveries -->
       <section
         aria-label="Received webhook deliveries"
-        class="lg:col-span-4 min-h-0 max-h-[42vh] lg:max-h-none flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden"
+        class="lg:col-span-4 xl:col-span-3 min-h-0 max-h-[42vh] lg:max-h-none flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden"
       >
         <div class="shrink-0 px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
           <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Received Deliveries</h2>
@@ -165,7 +169,7 @@
       </section>
 
       <!-- Right Pane: Diagnostics + Highlighted Raw JSON Payload -->
-      <div class="lg:col-span-8 min-h-0 flex flex-col gap-3 min-w-0 lg:overflow-hidden">
+      <div class="lg:col-span-8 xl:col-span-9 min-h-0 flex flex-col gap-4 min-w-0 lg:overflow-hidden">
         {% if selected_record %}
           <!-- Configuration Troubleshooting Summary -->
           <section class="shrink-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
@@ -237,7 +241,7 @@
                     <button
                       type="button"
                       onclick="copyCapturedHeaders(this)"
-                      class="px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                      class="px-2 py-0.5 text-[11px] font-medium text-slate-600 dark:text-slate-300 bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                     >
                       Copy
                     </button>
@@ -270,22 +274,22 @@
                 </span>
               </div>
 
-              <div class="flex flex-wrap items-center gap-2">
+              <div class="flex flex-wrap items-center gap-2 w-full sm:w-auto min-w-0">
                 <input
                   id="json-key-filter"
                   type="search"
                   oninput="filterJsonLines(this.value)"
                   placeholder="Find key or value..."
-                  class="w-full sm:w-auto min-w-0 px-2.5 py-1 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  class="flex-1 min-w-[9rem] sm:flex-initial sm:w-44 px-2.5 py-1 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                 />
                 <span id="json-filter-matches" class="hidden font-mono tabular-nums text-[11px] text-blue-700 dark:text-blue-400"></span>
 
-                <div class="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md" role="group" aria-label="JSON formatting">
+                <div class="inline-flex items-center p-0.5 bg-slate-100 dark:bg-slate-800 rounded-md shrink-0" role="group" aria-label="JSON formatting">
                   <button
                     type="button"
                     id="json-mode-pretty"
                     onclick="setJsonFormatMode('pretty')"
-                    class="px-2.5 py-1 text-xs font-medium rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs"
+                    class="px-2.5 py-1 text-xs font-medium rounded bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs whitespace-nowrap"
                   >
                     Pretty
                   </button>
@@ -293,27 +297,29 @@
                     type="button"
                     id="json-mode-compact"
                     onclick="setJsonFormatMode('compact')"
-                    class="px-2.5 py-1 text-xs font-medium rounded text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white"
+                    class="px-2.5 py-1 text-xs font-medium rounded text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white whitespace-nowrap"
                   >
                     Compact
                   </button>
                 </div>
 
-                <button
-                  type="button"
-                  id="copy-json-btn"
-                  onclick="copyRawPayloadJson()"
-                  class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap"
-                >
-                  Copy JSON
-                </button>
-                <a
-                  href="/webhooks/debugger/{{ selected_record.id }}/payload.json"
-                  download="webhook-{{ selected_record.id }}.json"
-                  class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap"
-                >
-                  Download JSON
-                </a>
+                <div class="inline-flex items-center gap-2 shrink-0">
+                  <button
+                    type="button"
+                    id="copy-json-btn"
+                    onclick="copyRawPayloadJson()"
+                    class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+                  >
+                    Copy JSON
+                  </button>
+                  <a
+                    href="/webhooks/debugger/{{ selected_record.id }}/payload.json"
+                    download="webhook-{{ selected_record.id }}.json"
+                    class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+                  >
+                    Download JSON
+                  </a>
+                </div>
               </div>
             </div>
 
@@ -326,26 +332,28 @@
     </div>
   {% else %}
     <!-- Empty State -->
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-10 text-center max-w-2xl mx-auto">
-      <h2 class="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
-        No GitLab webhook payloads captured yet
-      </h2>
-      <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">
-        Send a webhook request to <code class="font-mono text-slate-700 dark:text-slate-300">POST /webhook/gitlab</code> or trigger a simulated GitLab run from the Executions page to inspect raw JSON payloads here.
-      </p>
-      <div class="mt-5 flex items-center justify-center gap-3">
-        <a
-          href="/"
-          class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
-        >
-          Go to Executions
-        </a>
-        <a
-          href="/config?section=webhook"
-          class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors"
-        >
-          Configure Webhook
-        </a>
+    <div class="flex-1 flex items-center justify-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 sm:p-12 text-center">
+      <div class="max-w-xl mx-auto">
+        <h2 class="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
+          No GitLab webhook payloads captured yet
+        </h2>
+        <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">
+          Send a webhook request to <code class="font-mono text-slate-700 dark:text-slate-300">POST /webhook/gitlab</code> or trigger a simulated GitLab run from the Executions page to inspect raw JSON payloads here.
+        </p>
+        <div class="mt-5 flex items-center justify-center gap-3">
+          <a
+            href="/"
+            class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
+          >
+            Go to Executions
+          </a>
+          <a
+            href="/config?section=webhook"
+            class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors"
+          >
+            Configure Webhook
+          </a>
+        </div>
       </div>
     </div>
   {% endif %}

@@ -136,7 +136,7 @@
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center justify-between gap-4 pt-2">
+            <div class="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-200 dark:border-slate-800">
               <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
                 <input type="checkbox" name="reset_logo" class="rounded border-slate-300 dark:border-slate-700 dark:bg-slate-950" />
                 <span>Reset to built-in default logo</span>
@@ -144,7 +144,7 @@
 
               <button
                 type="submit"
-                class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
+                class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 Save Branding
               </button>
@@ -176,11 +176,11 @@
               <span>Enable local webhook simulator</span>
             </label>
           </div>
-          <div class="flex justify-end pt-2 border-t border-slate-200 dark:border-slate-800">
+          <div class="flex justify-end pt-3 border-t border-slate-200 dark:border-slate-800">
             <button
               type="submit"
               form="general-config-form"
-              class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
+              class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               Save General Settings
             </button>
@@ -277,7 +277,7 @@
             <div class="flex justify-end">
               <button
                 type="submit"
-                class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
+                class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 Add Local User
               </button>
@@ -337,18 +337,18 @@
                         {% endif %}
                       </td>
                       <td class="py-3 pl-4 text-right whitespace-nowrap">
-                        <div class="inline-flex items-center gap-2">
+                        <div class="inline-flex items-center justify-end gap-2">
                           <button
                             type="button"
                             onclick="toggleUserEditRow('user-edit-{{ loop.index }}', 'pw-reset-{{ loop.index }}')"
-                            class="px-2.5 py-1 text-xs font-medium text-blue-700 dark:text-blue-300 bg-white dark:bg-slate-800 border border-blue-200 dark:border-blue-900 hover:bg-blue-50 dark:hover:bg-blue-950/60 rounded-md transition-colors"
+                            class="px-2.5 py-1 text-xs font-medium text-blue-700 dark:text-blue-300 bg-white dark:bg-slate-800 border border-blue-200 dark:border-blue-900 hover:bg-blue-50 dark:hover:bg-blue-950/60 rounded-md transition-colors whitespace-nowrap shrink-0"
                           >
                             Edit
                           </button>
                           <button
                             type="button"
                             onclick="togglePasswordResetRow('pw-reset-{{ loop.index }}', 'user-edit-{{ loop.index }}')"
-                            class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors"
+                            class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0"
                           >
                             Reset Password
                           </button>
@@ -356,7 +356,7 @@
                             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                             <button
                               type="submit"
-                              class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors"
+                              class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0"
                             >
                               {% if u.is_active %}Disable{% else %}Enable{% endif %}
                             </button>
@@ -365,7 +365,7 @@
                             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                             <button
                               type="submit"
-                              class="px-2.5 py-1 text-xs font-medium text-rose-700 dark:text-rose-300 bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-900 hover:bg-rose-50 dark:hover:bg-rose-950/60 rounded-md transition-colors"
+                              class="px-2.5 py-1 text-xs font-medium text-rose-700 dark:text-rose-300 bg-white dark:bg-slate-800 border border-rose-200 dark:border-rose-900 hover:bg-rose-50 dark:hover:bg-rose-950/60 rounded-md transition-colors whitespace-nowrap shrink-0"
                             >
                               Remove
                             </button>
@@ -450,17 +450,17 @@
                                 class="w-full px-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
                               />
                             </div>
-                            <div class="flex items-end gap-2">
+                            <div class="flex items-end justify-end gap-2">
                               <button
                                 type="submit"
-                                class="px-3.5 py-1.5 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap"
+                                class="px-3.5 py-1.5 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap shrink-0"
                               >
                                 Save Changes
                               </button>
                               <button
                                 type="button"
                                 onclick="toggleUserEditRow('user-edit-{{ loop.index }}')"
-                                class="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap"
+                                class="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0"
                               >
                                 Cancel
                               </button>
@@ -471,7 +471,7 @@
                     </tr>
                     <tr id="pw-reset-{{ loop.index }}" class="hidden bg-slate-50/70 dark:bg-slate-950/60">
                       <td colspan="6" class="py-3 px-4">
-                        <form method="post" action="/config/security/users/{{ u.username | urlencode }}/password" class="flex flex-wrap items-center gap-3">
+                        <form method="post" action="/config/security/users/{{ u.username | urlencode }}/password" class="flex flex-wrap items-center gap-2.5">
                           <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                           <span class="text-xs font-medium text-slate-700 dark:text-slate-300">New password for <code class="font-mono">{{ u.username }}</code>:</span>
                           <input
@@ -480,7 +480,7 @@
                             minlength="8"
                             placeholder="New password (min 8)"
                             autocomplete="new-password"
-                            class="px-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
+                            class="min-w-0 flex-1 sm:flex-initial px-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
                           />
                           <input
                             name="confirm_password"
@@ -488,14 +488,23 @@
                             minlength="8"
                             placeholder="Confirm password"
                             autocomplete="new-password"
-                            class="px-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
+                            class="min-w-0 flex-1 sm:flex-initial px-3 py-1.5 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100"
                           />
-                          <button
-                            type="submit"
-                            class="px-3 py-1.5 text-xs font-medium text-white bg-slate-900 dark:bg-blue-700 hover:bg-slate-800 dark:hover:bg-blue-800 rounded-md transition-colors"
-                          >
-                            Update Password
-                          </button>
+                          <div class="inline-flex items-center gap-2 shrink-0">
+                            <button
+                              type="submit"
+                              class="px-3 py-1.5 text-xs font-medium text-white bg-slate-900 dark:bg-blue-700 hover:bg-slate-800 dark:hover:bg-blue-800 rounded-md transition-colors whitespace-nowrap shrink-0"
+                            >
+                              Update Password
+                            </button>
+                            <button
+                              type="button"
+                              onclick="togglePasswordResetRow('pw-reset-{{ loop.index }}')"
+                              class="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+                            >
+                              Cancel
+                            </button>
+                          </div>
                         </form>
                       </td>
                     </tr>
@@ -666,8 +675,8 @@
               </div>
             </div>
 
-            <div class="flex flex-wrap items-center justify-between gap-4 pt-2 border-t border-slate-200 dark:border-slate-800">
-              <div class="flex items-center gap-6">
+            <div class="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-200 dark:border-slate-800">
+              <div class="flex flex-wrap items-center gap-6">
                 <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
                   <input type="checkbox" name="use_ssl" class="rounded border-slate-300 dark:border-slate-700 dark:bg-slate-950" {% if config.auth.ldap.use_ssl %}checked{% endif %} />
                   <span>Use LDAPS (SSL)</span>
@@ -680,7 +689,7 @@
 
               <button
                 type="submit"
-                class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
+                class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 Save Security &amp; LDAP Settings
               </button>
@@ -835,7 +844,7 @@
             <button
               type="submit"
               form="general-config-form"
-              class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
+              class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               Save Webhook Settings
             </button>
@@ -868,7 +877,7 @@
                 <button
                   type="button"
                   onclick="window.foxpipeCopyText && window.foxpipeCopyText({{ ssh_status.public_key | tojson }}, this)"
-                  class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                 >
                   Copy Public Key
                 </button>
@@ -880,7 +889,7 @@
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <button
                 type="submit"
-                class="px-4 py-2 text-sm font-medium text-white bg-slate-900 dark:bg-blue-700 hover:bg-slate-800 dark:hover:bg-blue-800 rounded-lg transition-colors"
+                class="px-4 py-2 text-sm font-medium text-white bg-slate-900 dark:bg-blue-700 hover:bg-slate-800 dark:hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 Generate Ed25519 SSH Keypair
               </button>
@@ -965,7 +974,7 @@
             <button
               type="submit"
               form="general-config-form"
-              class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
+              class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               Save SSH Settings
             </button>
@@ -1131,29 +1140,29 @@
             >{{ default_scripts_text }}</textarea>
           </div>
 
-          <div class="flex flex-wrap items-center justify-between gap-4 pt-3 border-t border-slate-200 dark:border-slate-800">
-            <div class="flex flex-wrap items-center gap-x-6 gap-y-2.5">
-              <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-                <input type="checkbox" name="secure_cleanup" form="general-config-form" class="rounded border-slate-300 dark:border-slate-700 dark:bg-slate-950" {% if config.pipeline.secure_cleanup %}checked{% endif %} />
-                <span>Secure workspace cleanup after execution</span>
-              </label>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-x-6 gap-y-2.5 pt-1">
+            <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+              <input type="checkbox" name="secure_cleanup" form="general-config-form" class="rounded border-slate-300 dark:border-slate-700 dark:bg-slate-950" {% if config.pipeline.secure_cleanup %}checked{% endif %} />
+              <span>Secure workspace cleanup after execution</span>
+            </label>
 
-              <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-                <input type="checkbox" name="shell_isolation" form="general-config-form" class="rounded border-slate-300 dark:border-slate-700 dark:bg-slate-950" {% if config.pipeline.shell_isolation %}checked{% endif %} />
-                <span>gitlab-ci-local shell isolation (<code class="font-mono text-xs">--shell-isolation</code>)</span>
-              </label>
+            <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+              <input type="checkbox" name="shell_isolation" form="general-config-form" class="rounded border-slate-300 dark:border-slate-700 dark:bg-slate-950" {% if config.pipeline.shell_isolation %}checked{% endif %} />
+              <span>gitlab-ci-local shell isolation (<code class="font-mono text-xs">--shell-isolation</code>)</span>
+            </label>
 
-              <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-                <input type="checkbox" name="discover_subdirectories" form="general-config-form" class="rounded border-slate-300 dark:border-slate-700 dark:bg-slate-950" {% if config.pipeline.discover_subdirectories %}checked{% endif %} />
-                <span>Scan subdirectories for multiple <code class="font-mono text-xs">.gitlab-ci.yml</code> files</span>
-              </label>
+            <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+              <input type="checkbox" name="discover_subdirectories" form="general-config-form" class="rounded border-slate-300 dark:border-slate-700 dark:bg-slate-950" {% if config.pipeline.discover_subdirectories %}checked{% endif %} />
+              <span>Scan subdirectories for multiple <code class="font-mono text-xs">.gitlab-ci.yml</code> files</span>
+            </label>
 
-              <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
-                <input type="checkbox" name="only_changed_directories" form="general-config-form" class="rounded border-slate-300 dark:border-slate-700 dark:bg-slate-950" {% if config.pipeline.only_changed_directories %}checked{% endif %} />
-                <span>Run only CI directories matching changed files</span>
-              </label>
-            </div>
+            <label class="flex items-center gap-2 text-sm text-slate-700 dark:text-slate-300">
+              <input type="checkbox" name="only_changed_directories" form="general-config-form" class="rounded border-slate-300 dark:border-slate-700 dark:bg-slate-950" {% if config.pipeline.only_changed_directories %}checked{% endif %} />
+              <span>Run only CI directories matching changed files</span>
+            </label>
+          </div>
 
+          <div class="flex justify-end pt-3 border-t border-slate-200 dark:border-slate-800">
             <button
               type="submit"
               form="general-config-form"
@@ -1180,54 +1189,56 @@
           </div>
 
           {% if is_global_admin %}
-            <form method="post" action="/config/variables/save" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+            <form method="post" action="/config/variables/save" class="flex flex-col xl:flex-row xl:items-end gap-3 bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <input type="hidden" name="var_type" value="secret" />
 
-              <div class="md:col-span-3">
-                <label for="global_secret_name" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Secret Name</label>
-                <input
-                  id="global_secret_name"
-                  name="name"
-                  type="text"
-                  required
-                  maxlength="128"
-                  pattern="[A-Za-z_][A-Za-z0-9_]*"
-                  placeholder="DEPLOY_API_TOKEN"
-                  class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-                />
+              <div class="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="min-w-0">
+                  <label for="global_secret_name" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Secret Name</label>
+                  <input
+                    id="global_secret_name"
+                    name="name"
+                    type="text"
+                    required
+                    maxlength="128"
+                    pattern="[A-Za-z_][A-Za-z0-9_]*"
+                    placeholder="DEPLOY_API_TOKEN"
+                    class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  />
+                </div>
+
+                <div class="min-w-0">
+                  <label for="global_secret_value" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Secret Value (write-only, min 4 chars)</label>
+                  <input
+                    id="global_secret_value"
+                    name="value"
+                    type="password"
+                    required
+                    minlength="4"
+                    autocomplete="new-password"
+                    placeholder="Enter credential or token..."
+                    class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  />
+                </div>
+
+                <div class="min-w-0">
+                  <label for="global_secret_desc" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Description (optional)</label>
+                  <input
+                    id="global_secret_desc"
+                    name="description"
+                    type="text"
+                    maxlength="255"
+                    placeholder="Registry token"
+                    class="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  />
+                </div>
               </div>
 
-              <div class="md:col-span-4">
-                <label for="global_secret_value" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Secret Value (write-only, min 4 chars)</label>
-                <input
-                  id="global_secret_value"
-                  name="value"
-                  type="password"
-                  required
-                  minlength="4"
-                  autocomplete="new-password"
-                  placeholder="Enter credential or token..."
-                  class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-                />
-              </div>
-
-              <div class="md:col-span-3">
-                <label for="global_secret_desc" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Description (optional)</label>
-                <input
-                  id="global_secret_desc"
-                  name="description"
-                  type="text"
-                  maxlength="255"
-                  placeholder="Registry token"
-                  class="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-                />
-              </div>
-
-              <div class="md:col-span-2 flex justify-end">
+              <div class="flex justify-end shrink-0">
                 <button
                   type="submit"
-                  class="w-full px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
+                  class="w-full sm:w-auto px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
                 >
                   Save Secret
                 </button>
@@ -1267,7 +1278,7 @@
                           <form method="post" action="/config/variables/delete" class="inline">
                             <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
                             <input type="hidden" name="name" value="{{ item.name }}" />
-                            <button type="submit" class="px-2.5 py-1 text-xs font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-md transition-colors">
+                            <button type="submit" class="px-2.5 py-1 text-xs font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-md transition-colors whitespace-nowrap shrink-0">
                               Delete
                             </button>
                           </form>
@@ -1296,51 +1307,53 @@
           </div>
 
           {% if is_global_admin %}
-            <form method="post" action="/config/variables/save" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+            <form method="post" action="/config/variables/save" class="flex flex-col xl:flex-row xl:items-end gap-3 bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <input type="hidden" name="var_type" value="custom" />
 
-              <div class="md:col-span-3">
-                <label for="global_custom_name" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Variable Name</label>
-                <input
-                  id="global_custom_name"
-                  name="name"
-                  type="text"
-                  required
-                  maxlength="128"
-                  pattern="[A-Za-z_][A-Za-z0-9_]*"
-                  placeholder="DEPLOY_REGION"
-                  class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-                />
+              <div class="flex-1 min-w-0 grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <div class="min-w-0">
+                  <label for="global_custom_name" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Variable Name</label>
+                  <input
+                    id="global_custom_name"
+                    name="name"
+                    type="text"
+                    required
+                    maxlength="128"
+                    pattern="[A-Za-z_][A-Za-z0-9_]*"
+                    placeholder="DEPLOY_REGION"
+                    class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  />
+                </div>
+
+                <div class="min-w-0">
+                  <label for="global_custom_value" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Value</label>
+                  <input
+                    id="global_custom_value"
+                    name="value"
+                    type="text"
+                    placeholder="eu-central-1"
+                    class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  />
+                </div>
+
+                <div class="min-w-0">
+                  <label for="global_custom_desc" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Description (optional)</label>
+                  <input
+                    id="global_custom_desc"
+                    name="description"
+                    type="text"
+                    maxlength="255"
+                    placeholder="Default target region"
+                    class="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  />
+                </div>
               </div>
 
-              <div class="md:col-span-4">
-                <label for="global_custom_value" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Value</label>
-                <input
-                  id="global_custom_value"
-                  name="value"
-                  type="text"
-                  placeholder="eu-central-1"
-                  class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-                />
-              </div>
-
-              <div class="md:col-span-3">
-                <label for="global_custom_desc" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Description (optional)</label>
-                <input
-                  id="global_custom_desc"
-                  name="description"
-                  type="text"
-                  maxlength="255"
-                  placeholder="Default target region"
-                  class="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-                />
-              </div>
-
-              <div class="md:col-span-2 flex justify-end">
+              <div class="flex justify-end shrink-0">
                 <button
                   type="submit"
-                  class="w-full px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
+                  class="w-full sm:w-auto px-4 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
                 >
                   Save Variable
                 </button>
@@ -1370,21 +1383,23 @@
                         {{ item.updated_by or 'admin' }} · {{ item.updated_at | ts_fmt }}
                       </td>
                       {% if is_global_admin %}
-                        <td class="py-2.5 px-4 text-right whitespace-nowrap space-x-1.5">
-                          <button
-                            type="button"
-                            onclick="prefillCustomVariableForm('global_custom', {{ item.name | tojson }}, {{ item.value | tojson }}, {{ item.description | tojson }})"
-                            class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors"
-                          >
-                            Edit
-                          </button>
-                          <form method="post" action="/config/variables/delete" class="inline">
-                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
-                            <input type="hidden" name="name" value="{{ item.name }}" />
-                            <button type="submit" class="px-2.5 py-1 text-xs font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-md transition-colors">
-                              Delete
+                        <td class="py-2.5 px-4 text-right whitespace-nowrap">
+                          <div class="inline-flex items-center justify-end gap-1.5">
+                            <button
+                              type="button"
+                              onclick="prefillCustomVariableForm('global_custom', {{ item.name | tojson }}, {{ item.value | tojson }}, {{ item.description | tojson }})"
+                              class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0"
+                            >
+                              Edit
                             </button>
-                          </form>
+                            <form method="post" action="/config/variables/delete" class="inline">
+                              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                              <input type="hidden" name="name" value="{{ item.name }}" />
+                              <button type="submit" class="px-2.5 py-1 text-xs font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-md transition-colors whitespace-nowrap shrink-0">
+                                Delete
+                              </button>
+                            </form>
+                          </div>
                         </td>
                       {% endif %}
                     </tr>
@@ -1569,12 +1584,12 @@
               </p>
             </div>
 
-            <div class="flex flex-wrap items-center justify-end gap-3 pt-2 border-t border-slate-200 dark:border-slate-800">
+            <div class="flex flex-wrap items-center justify-end gap-3 pt-3 border-t border-slate-200 dark:border-slate-800">
               <button
                 type="submit"
                 name="action"
                 value="test"
-                class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors"
+                class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 Test Connection
               </button>
@@ -1582,7 +1597,7 @@
                 type="submit"
                 name="action"
                 value="switch"
-                class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
+                class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
               >
                 Apply &amp; Switch Database
               </button>
@@ -1632,7 +1647,7 @@
             <button
               type="submit"
               form="general-config-form"
-              class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors"
+              class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
             >
               Save Logging Settings
             </button>
@@ -1648,14 +1663,14 @@
               <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Effective YAML Configuration</h2>
               <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono">{{ config.config_path }}</p>
             </div>
-            <div class="flex items-center gap-3 shrink-0">
+            <div class="flex flex-wrap items-center gap-3 shrink-0">
               <span class="text-xs font-mono text-slate-500 dark:text-slate-400">
                 Webhook Token: {% if config.webhook.secret_token %}Configured{% else %}Unset (open){% endif %}
               </span>
               <button
                 type="button"
                 onclick="window.foxpipeCopyText && window.foxpipeCopyText(effectiveConfigYamlText, this)"
-                class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
               >
                 Copy YAML
               </button>

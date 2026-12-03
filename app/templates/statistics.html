@@ -85,8 +85,8 @@
     </section>
   {% else %}
     <!-- 4-Column Summary KPI Strip -->
-    <section class="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-3" aria-label="Statistics Overview">
-      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5">
+    <section class="shrink-0 grid grid-cols-2 lg:grid-cols-4 gap-4" aria-label="Statistics Overview">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5">
         <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Total Runs</div>
         <div class="mt-1 font-mono tabular-nums text-xl font-semibold text-slate-900 dark:text-slate-100">{{ stats.total }}</div>
         <div class="mt-0.5 text-[11px] text-slate-500 dark:text-slate-400 font-mono tabular-nums">
@@ -94,7 +94,7 @@
         </div>
       </div>
 
-      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5">
         <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Pass Rate</div>
         <div class="mt-1 font-mono tabular-nums text-xl font-semibold {% if stats.success_rate >= 80 %}text-emerald-700 dark:text-emerald-400{% elif stats.success_rate >= 50 %}text-amber-700 dark:text-amber-400{% else %}text-rose-700 dark:text-rose-400{% endif %}">
           {{ stats.success_rate }}%
@@ -104,7 +104,7 @@
         </div>
       </div>
 
-      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5">
         <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Average Duration</div>
         <div class="mt-1 font-mono tabular-nums text-xl font-semibold text-slate-900 dark:text-slate-100">
           {{ stats.avg_duration_ms | duration_fmt }}
@@ -114,7 +114,7 @@
         </div>
       </div>
 
-      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 sm:p-5">
         <div class="text-xs font-medium text-slate-500 dark:text-slate-400">Workspace Cleanup</div>
         <div class="mt-1 font-mono tabular-nums text-xl font-semibold text-slate-900 dark:text-slate-100">
           {{ stats.cleanup_rate }}%
@@ -126,7 +126,7 @@
     </section>
 
     <!-- Single-Viewport 2-Row Analytics Grid -->
-    <div class="flex-1 min-h-0 overflow-y-auto xl:overflow-hidden grid grid-cols-1 lg:grid-cols-12 xl:grid-rows-[minmax(0,1.05fr)_minmax(0,0.95fr)] gap-3">
+    <div class="flex-1 min-h-0 overflow-y-auto grid grid-cols-1 lg:grid-cols-12 auto-rows-auto xl:grid-rows-[minmax(250px,1.05fr)_minmax(240px,0.95fr)] gap-4 pr-0.5">
       <!-- Daily Execution Volume Chart (5 cols) -->
       <section class="lg:col-span-5 min-h-[220px] xl:min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between overflow-hidden" aria-label="Daily Execution Volume">
         <div class="shrink-0 flex flex-wrap items-center justify-between gap-2 mb-2">
