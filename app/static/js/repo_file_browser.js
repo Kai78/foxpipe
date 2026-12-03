@@ -351,7 +351,7 @@
         const tdName = document.createElement("td");
         tdName.className = "py-2.5 px-4";
         const nameWrap = document.createElement("div");
-        nameWrap.className = "flex items-center gap-2.5 min-w-0";
+        nameWrap.className = "flex items-center gap-2.5 w-full min-w-0";
 
         if (entry.type === "tree") {
           nameWrap.appendChild(makeSvgIcon("folder", "w-4 h-4 text-blue-600 dark:text-blue-400 shrink-0"));
@@ -363,8 +363,8 @@
         linkBtn.type = "button";
         linkBtn.className =
           entry.type === "tree"
-            ? "text-sm font-medium text-slate-900 dark:text-slate-100 hover:text-blue-700 dark:hover:text-blue-400 hover:underline text-left truncate"
-            : "text-sm text-slate-800 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-400 hover:underline text-left truncate font-mono";
+            ? "min-w-0 text-sm font-medium text-slate-900 dark:text-slate-100 hover:text-blue-700 dark:hover:text-blue-400 hover:underline text-left truncate"
+            : "min-w-0 text-sm text-slate-800 dark:text-slate-200 hover:text-blue-700 dark:hover:text-blue-400 hover:underline text-left truncate font-mono";
         linkBtn.textContent = entry.name + (entry.type === "tree" ? "/" : "");
         linkBtn.addEventListener("click", () => navigate(activeRef, entry.path));
         nameWrap.appendChild(linkBtn);

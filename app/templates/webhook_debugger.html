@@ -105,7 +105,7 @@
       <!-- Left Pane: Recent Deliveries -->
       <section
         aria-label="Received webhook deliveries"
-        class="lg:col-span-4 min-h-0 flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden"
+        class="lg:col-span-4 min-h-0 max-h-[42vh] lg:max-h-none flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden"
       >
         <div class="shrink-0 px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
           <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Received Deliveries</h2>
@@ -165,7 +165,7 @@
       </section>
 
       <!-- Right Pane: Diagnostics + Highlighted Raw JSON Payload -->
-      <div class="lg:col-span-8 min-h-0 flex flex-col gap-3 min-w-0 overflow-hidden">
+      <div class="lg:col-span-8 min-h-0 flex flex-col gap-3 min-w-0 lg:overflow-hidden">
         {% if selected_record %}
           <!-- Configuration Troubleshooting Summary -->
           <section class="shrink-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
@@ -261,7 +261,7 @@
           </section>
 
           <!-- Raw JSON Payload with Highlight.js Syntax Highlighting -->
-          <section class="flex-1 min-h-0 flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden" aria-label="Raw JSON Payload">
+          <section class="flex-1 min-h-[260px] lg:min-h-0 flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden" aria-label="Raw JSON Payload">
             <div class="shrink-0 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
               <div class="flex items-center gap-3 min-w-0">
                 <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Raw JSON Payload</h2>
@@ -276,7 +276,7 @@
                   type="search"
                   oninput="filterJsonLines(this.value)"
                   placeholder="Find key or value..."
-                  class="px-2.5 py-1 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  class="w-full sm:w-auto min-w-0 px-2.5 py-1 text-xs bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-md text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
                 />
                 <span id="json-filter-matches" class="hidden font-mono tabular-nums text-[11px] text-blue-700 dark:text-blue-400"></span>
 

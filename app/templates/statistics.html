@@ -126,9 +126,9 @@
     </section>
 
     <!-- Single-Viewport 2-Row Analytics Grid -->
-    <div class="flex-1 min-h-0 overflow-y-auto lg:overflow-hidden grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-[minmax(0,1.05fr)_minmax(0,0.95fr)] gap-3">
+    <div class="flex-1 min-h-0 overflow-y-auto xl:overflow-hidden grid grid-cols-1 lg:grid-cols-12 xl:grid-rows-[minmax(0,1.05fr)_minmax(0,0.95fr)] gap-3">
       <!-- Daily Execution Volume Chart (5 cols) -->
-      <section class="lg:col-span-5 min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between" aria-label="Daily Execution Volume">
+      <section class="lg:col-span-5 min-h-[220px] xl:min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between overflow-hidden" aria-label="Daily Execution Volume">
         <div class="shrink-0 flex flex-wrap items-center justify-between gap-2 mb-2">
           <div>
             <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Daily Execution Volume</h2>
@@ -142,7 +142,7 @@
         </div>
 
         <div class="flex-1 min-h-0 flex flex-col justify-end">
-          <div class="flex-1 min-h-[110px] flex items-end gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-1.5 pt-2">
+          <div class="h-40 xl:h-auto xl:flex-1 xl:min-h-[110px] flex items-end gap-1.5 border-b border-slate-200 dark:border-slate-800 pb-1.5 pt-2">
             {% for day in stats.daily_series %}
               <div
                 class="flex-1 min-w-0 h-full flex flex-col justify-end items-center group"
@@ -176,7 +176,7 @@
       </section>
 
       <!-- Status Distribution Donut & Breakdown (3 cols) -->
-      <section class="lg:col-span-3 min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between" aria-label="Status Distribution">
+      <section class="lg:col-span-3 min-h-[220px] xl:min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between overflow-hidden" aria-label="Status Distribution">
         <div class="shrink-0 mb-2">
           <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Status Distribution</h2>
           <p class="text-[11px] text-slate-500 dark:text-slate-400">Outcome share</p>
@@ -226,7 +226,7 @@
       </section>
 
       <!-- Webhook Event Breakdown (4 cols) -->
-      <section class="lg:col-span-4 min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col overflow-hidden" aria-label="Webhook Event Breakdown">
+      <section class="lg:col-span-4 min-h-[200px] xl:min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col overflow-hidden" aria-label="Webhook Event Breakdown">
         <div class="shrink-0 mb-2.5">
           <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Webhook Event Breakdown</h2>
           <p class="text-[11px] text-slate-500 dark:text-slate-400">Volume and pass rate by GitLab event</p>
@@ -249,7 +249,7 @@
       </section>
 
       <!-- Duration Distribution (4 cols) -->
-      <section class="lg:col-span-4 min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col overflow-hidden" aria-label="Duration Distribution">
+      <section class="lg:col-span-4 min-h-[200px] xl:min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col overflow-hidden" aria-label="Duration Distribution">
         <div class="shrink-0 mb-2.5">
           <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Execution Duration Distribution</h2>
           <p class="text-[11px] text-slate-500 dark:text-slate-400">End-to-end runtime buckets</p>
@@ -272,7 +272,7 @@
       </section>
 
       <!-- Top Repositories (4 cols) -->
-      <section class="lg:col-span-4 min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col overflow-hidden" aria-label="Repository Activity">
+      <section class="lg:col-span-4 min-h-[200px] xl:min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col overflow-hidden" aria-label="Repository Activity">
         <div class="shrink-0 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div>
             <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Top Repositories</h2>
@@ -298,7 +298,7 @@
       </section>
 
       <!-- Most Active Trigger Users (4 cols) -->
-      <section class="lg:col-span-4 min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col overflow-hidden" aria-label="Top Trigger Users">
+      <section class="lg:col-span-4 min-h-[200px] xl:min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col overflow-hidden" aria-label="Top Trigger Users">
         <div class="shrink-0 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div>
             <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Most Active Trigger Users</h2>

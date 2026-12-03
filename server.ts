@@ -151,12 +151,28 @@ async function waitForPythonHealth(timeoutMs = 25000): Promise<void> {
   throw new Error('Timed out waiting for Python 3.11 FastAPI server.');
 }
 
+function collectFilesRecursive(dirPath: string): string[] {
+  if (!fs.existsSync(dirPath)) return [];
+  const entries = fs.readdirSync(dirPath, { withFileTypes: true });
+  const results: string[] = [];
+  for (const entry of entries) {
+    const full = path.join(dirPath, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...collectFilesRecursive(full));
+    } else if (entry.isFile()) {
+      results.push(full);
+    }
+  }
+  return results;
+}
+
 function ensureStylesheetBuilt(): void {
   const stylesPath = path.resolve(process.cwd(), 'app/static/css/styles.css');
   const cssInputs = [
     path.resolve(process.cwd(), 'src/index.css'),
-    path.resolve(process.cwd(), 'app/templates/base.html'),
-    path.resolve(process.cwd(), 'app/templates/login.html'),
+    path.resolve(process.cwd(), 'vite.config.ts'),
+    ...collectFilesRecursive(path.resolve(process.cwd(), 'app/templates')),
+    ...collectFilesRecursive(path.resolve(process.cwd(), 'app/static/js')),
   ];
   let needsBuild = !fs.existsSync(stylesPath);
   if (!needsBuild) {

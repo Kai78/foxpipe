@@ -26,11 +26,11 @@
       rel="stylesheet"
     />
     <link rel="icon" type="image/png" href="/static/img/default_logo.png?v=2" />
-    <link rel="stylesheet" href="/static/css/styles.css?v=6" />
+    <link rel="stylesheet" href="/static/css/styles.css?v=7" />
     {% block head_extra %}{% endblock %}
   </head>
-  <body class="bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased selection:bg-blue-100 selection:text-blue-900 dark:selection:bg-blue-900 dark:selection:text-blue-100 transition-colors duration-150 overflow-hidden">
-    <div class="h-dvh overflow-hidden flex flex-col lg:flex-row">
+  <body class="h-full bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased selection:bg-blue-100 selection:text-blue-900 dark:selection:bg-blue-900 dark:selection:text-blue-100 transition-colors duration-150 overflow-hidden">
+    <div class="h-dvh min-h-full w-full overflow-hidden flex flex-col lg:flex-row">
       <!-- Mobile Navigation Overlay -->
       <div
         id="mobile-nav-backdrop"
@@ -41,10 +41,10 @@
       <!-- Sidebar Navigation (256px on desktop) -->
       <aside
         id="sidebar-nav"
-        class="fixed inset-y-0 left-0 z-40 w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col justify-between transform -translate-x-full transition-transform duration-200 lg:translate-x-0 lg:static lg:shrink-0"
+        class="fixed inset-y-0 left-0 z-40 w-64 h-dvh bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col min-h-0 overflow-hidden transform -translate-x-full transition-transform duration-200 lg:translate-x-0 lg:static lg:h-full lg:shrink-0"
       >
         <div class="flex-1 min-h-0 flex flex-col">
-          <div class="h-16 px-5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 gap-2 shrink-0">
+          <div class="h-[4.5rem] px-5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 gap-2 shrink-0">
             <a
               href="/"
               class="flex items-center gap-3 min-w-0 font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
@@ -64,7 +64,7 @@
             </button>
           </div>
 
-          <nav class="flex-1 overflow-y-auto p-3.5 space-y-1" aria-label="Primary Navigation">
+          <nav class="flex-1 min-h-0 overflow-y-auto p-3.5 space-y-1" aria-label="Primary Navigation">
             <div class="pt-0.5 pb-1 px-3 text-[11px] font-semibold uppercase tracking-wider text-slate-400 dark:text-slate-500">
               Workspace
             </div>
@@ -182,7 +182,7 @@
 
       <!-- Main Content Shell -->
       <div class="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-        <header class="h-16 shrink-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between gap-3 sm:gap-5">
+        <header class="h-[4.5rem] shrink-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between gap-3 sm:gap-5">
           <div class="flex items-center gap-3 min-w-0">
             <button
               type="button"
@@ -252,7 +252,7 @@
           </div>
         </header>
 
-        <main class="flex-1 min-h-0 px-4 sm:px-6 py-3.5 max-w-7xl w-full mx-auto flex flex-col gap-3 overflow-hidden">
+        <main class="flex-1 min-h-0 px-4 sm:px-6 py-3.5 max-w-7xl w-full mx-auto flex flex-col gap-3 overflow-y-auto overflow-x-hidden">
           {% block content %}{% endblock %}
         </main>
       </div>
@@ -274,7 +274,7 @@
       hidden
       class="fixed inset-y-0 right-0 z-50 w-full max-w-sm bg-white dark:bg-slate-900 border-l border-slate-200 dark:border-slate-800 shadow-xl hidden flex-col transform translate-x-full transition-transform duration-200"
     >
-      <div class="h-16 px-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
+      <div class="h-[4.5rem] px-5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
         <div class="min-w-0">
           <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100 truncate">Recent Activity</h2>
           <p class="text-xs text-slate-500 dark:text-slate-400 truncate">Last 10 webhook events received</p>

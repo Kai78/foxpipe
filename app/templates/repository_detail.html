@@ -71,7 +71,7 @@
   {% endif %}
 
   <!-- Column-Based Repository Workspace (Consistent with /repositories Split Layout) -->
-  <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 grid-rows-[auto_minmax(0,1fr)] lg:grid-rows-1 gap-4 overflow-hidden">
+  <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 lg:grid-rows-1 gap-4 overflow-y-auto lg:overflow-hidden">
     <!-- Left Column: Repository Overview & Section Navigation -->
     <aside
       aria-label="Repository overview and sections"
@@ -213,8 +213,8 @@
     </aside>
 
     <!-- Right Column: Active Section Content -->
-    <div class="lg:col-span-8 min-h-0 flex flex-col overflow-hidden">
-      <div class="{% if active_tab == 'files' %}flex-1 min-h-0 flex flex-col overflow-hidden{% else %}flex-1 min-h-0 overflow-y-auto space-y-5 pr-0.5{% endif %}">
+    <div class="lg:col-span-8 min-h-[26rem] lg:min-h-0 flex flex-col lg:overflow-hidden">
+      <div class="{% if active_tab == 'files' %}flex-1 min-h-0 flex flex-col lg:overflow-hidden{% else %}flex-1 min-h-0 lg:overflow-y-auto space-y-5 pr-0.5{% endif %}">
   <!-- TAB: FILES -->
   {% if active_tab == 'files' %}
     <div class="shrink-0 flex items-center justify-between gap-2 pb-2 px-1">

@@ -8,3 +8,10 @@
   --font-sans: "DM Sans", ui-sans-serif, system-ui, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
+
+@layer base {
+  html,
+  body {
+    height: 100%;
+  }
+}
