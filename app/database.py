@@ -18,6 +18,7 @@ from app.models import (
     ExecutionStatus,
     LocalUserRecord,
     ManagedRepository,
+    PipelineVariableRecord,
     RepositoryUserAccess,
 )
 
@@ -114,6 +115,21 @@ CREATE TABLE IF NOT EXISTS repository_users (
 );
 
 CREATE INDEX IF NOT EXISTS idx_repo_users_username ON repository_users (username);
+
+CREATE TABLE IF NOT EXISTS pipeline_variables (
+    id TEXT PRIMARY KEY,
+    repository_id TEXT NOT NULL DEFAULT '',
+    name TEXT NOT NULL,
+    value TEXT NOT NULL DEFAULT '',
+    is_secret INTEGER NOT NULL DEFAULT 0,
+    description TEXT NOT NULL DEFAULT '',
+    updated_by TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL,
+    updated_at TEXT NOT NULL,
+    UNIQUE (repository_id, name)
+);
+
+CREATE INDEX IF NOT EXISTS idx_pipeline_vars_repo ON pipeline_variables (repository_id);
 """
 
 
@@ -274,6 +290,22 @@ class AbstractAuditRepository(ABC):
     @abstractmethod
     def get_repository_execution_counts(self) -> dict[str, dict[str, Any]]:
         """Aggregate run counts and last activity timestamp per repository_id."""
+
+    @abstractmethod
+    def list_pipeline_variables(self, repository_id: str = "") -> list[PipelineVariableRecord]:
+        """List global (repository_id='') or per-repository pipeline secrets and custom variables."""
+
+    @abstractmethod
+    def get_pipeline_variable(self, repository_id: str, name: str) -> PipelineVariableRecord | None:
+        """Fetch a single pipeline variable by scope and exact name."""
+
+    @abstractmethod
+    def upsert_pipeline_variable(self, var: PipelineVariableRecord) -> None:
+        """Create or update a pipeline variable/secret."""
+
+    @abstractmethod
+    def delete_pipeline_variable(self, repository_id: str, name: str) -> bool:
+        """Delete a pipeline variable/secret by scope and exact name."""
 
 
 class SQLiteAuditRepository(AbstractAuditRepository):
@@ -437,6 +469,7 @@ class SQLiteAuditRepository(AbstractAuditRepository):
             clone_duration_ms = ?,
             total_duration_ms = ?,
             error_message = ?,
+            config_snapshot_json = ?,
             started_at = ?,
             finished_at = ?
         WHERE id = ?
@@ -453,6 +486,7 @@ class SQLiteAuditRepository(AbstractAuditRepository):
             record.clone_duration_ms,
             record.total_duration_ms,
             record.error_message,
+            json.dumps(record.config_snapshot),
             record.started_at,
             record.finished_at,
             record.id,
@@ -845,6 +879,7 @@ class SQLiteAuditRepository(AbstractAuditRepository):
         with self._lock:
             with self._connect() as conn:
                 conn.execute("DELETE FROM repository_users WHERE repository_id = ?", (repo_id,))
+                conn.execute("DELETE FROM pipeline_variables WHERE repository_id = ?", (repo_id,))
                 cur = conn.execute("DELETE FROM managed_repositories WHERE id = ?", (repo_id,))
                 conn.commit()
                 return cur.rowcount > 0
@@ -944,6 +979,75 @@ class SQLiteAuditRepository(AbstractAuditRepository):
                 "last_run_at": str(row["last_run_at"] or ""),
             }
         return out
+
+    def list_pipeline_variables(self, repository_id: str = "") -> list[PipelineVariableRecord]:
+        sql = "SELECT * FROM pipeline_variables WHERE repository_id = ? ORDER BY LOWER(name) ASC"
+        with self._lock:
+            with self._connect() as conn:
+                rows = conn.execute(sql, (repository_id,)).fetchall()
+        return [self._row_to_pipeline_variable(dict(row)) for row in rows]
+
+    def get_pipeline_variable(self, repository_id: str, name: str) -> PipelineVariableRecord | None:
+        sql = "SELECT * FROM pipeline_variables WHERE repository_id = ? AND name = ?"
+        with self._lock:
+            with self._connect() as conn:
+                row = conn.execute(sql, (repository_id, name)).fetchone()
+        return self._row_to_pipeline_variable(dict(row)) if row else None
+
+    def upsert_pipeline_variable(self, var: PipelineVariableRecord) -> None:
+        now = ExecutionRecord.utc_now_iso()
+        var.created_at = var.created_at or now
+        var.updated_at = var.updated_at or now
+        sql = """
+        INSERT INTO pipeline_variables (
+            id, repository_id, name, value, is_secret, description, updated_by, created_at, updated_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ON CONFLICT(repository_id, name) DO UPDATE SET
+            value = excluded.value,
+            is_secret = excluded.is_secret,
+            description = excluded.description,
+            updated_by = excluded.updated_by,
+            updated_at = excluded.updated_at
+        """
+        with self._lock:
+            with self._connect() as conn:
+                conn.execute(
+                    sql,
+                    (
+                        var.id,
+                        var.repository_id,
+                        var.name,
+                        var.value,
+                        1 if var.is_secret else 0,
+                        var.description,
+                        var.updated_by,
+                        var.created_at,
+                        var.updated_at,
+                    ),
+                )
+                conn.commit()
+
+    def delete_pipeline_variable(self, repository_id: str, name: str) -> bool:
+        sql = "DELETE FROM pipeline_variables WHERE repository_id = ? AND name = ?"
+        with self._lock:
+            with self._connect() as conn:
+                cur = conn.execute(sql, (repository_id, name))
+                conn.commit()
+                return cur.rowcount > 0
+
+    @staticmethod
+    def _row_to_pipeline_variable(row: dict[str, Any]) -> PipelineVariableRecord:
+        return PipelineVariableRecord(
+            id=str(row["id"]),
+            repository_id=str(row.get("repository_id") or ""),
+            name=str(row["name"]),
+            value=str(row.get("value") or ""),
+            is_secret=bool(row.get("is_secret", 0)),
+            description=str(row.get("description") or ""),
+            updated_by=str(row.get("updated_by") or ""),
+            created_at=str(row.get("created_at") or ""),
+            updated_at=str(row.get("updated_at") or ""),
+        )
 
     @staticmethod
     def _row_to_managed_repo(row: dict[str, Any]) -> ManagedRepository:
@@ -1134,6 +1238,21 @@ POSTGRES_STATEMENTS = [
     )
     """,
     "CREATE INDEX IF NOT EXISTS idx_repo_users_username ON repository_users (username)",
+    """
+    CREATE TABLE IF NOT EXISTS pipeline_variables (
+        id TEXT PRIMARY KEY,
+        repository_id TEXT NOT NULL DEFAULT '',
+        name TEXT NOT NULL,
+        value TEXT NOT NULL DEFAULT '',
+        is_secret INTEGER NOT NULL DEFAULT 0,
+        description TEXT NOT NULL DEFAULT '',
+        updated_by TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL,
+        UNIQUE (repository_id, name)
+    )
+    """,
+    "CREATE INDEX IF NOT EXISTS idx_pipeline_vars_repo ON pipeline_variables (repository_id)",
 ]
 
 MARIADB_STATEMENTS = [
@@ -1223,6 +1342,21 @@ MARIADB_STATEMENTS = [
         added_by VARCHAR(64) NOT NULL DEFAULT '',
         created_at VARCHAR(64) NOT NULL,
         PRIMARY KEY (repository_id, username)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    """,
+    """
+    CREATE TABLE IF NOT EXISTS pipeline_variables (
+        id VARCHAR(64) PRIMARY KEY,
+        repository_id VARCHAR(64) NOT NULL DEFAULT '',
+        name VARCHAR(128) NOT NULL,
+        value LONGTEXT NOT NULL,
+        is_secret TINYINT(1) NOT NULL DEFAULT 0,
+        description TEXT NOT NULL,
+        updated_by VARCHAR(64) NOT NULL DEFAULT '',
+        created_at VARCHAR(64) NOT NULL,
+        updated_at VARCHAR(64) NOT NULL,
+        UNIQUE KEY uq_pipeline_vars_repo_name (repository_id, name),
+        KEY idx_pipeline_vars_repo (repository_id)
     ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     """,
 ]
@@ -1418,6 +1552,7 @@ class _RemoteSQLAuditRepository(AbstractAuditRepository):
             clone_duration_ms = %s,
             total_duration_ms = %s,
             error_message = %s,
+            config_snapshot_json = %s,
             started_at = %s,
             finished_at = %s
         WHERE id = %s
@@ -1434,6 +1569,7 @@ class _RemoteSQLAuditRepository(AbstractAuditRepository):
             record.clone_duration_ms,
             record.total_duration_ms,
             record.error_message,
+            json.dumps(record.config_snapshot),
             record.started_at,
             record.finished_at,
             record.id,
@@ -1791,6 +1927,7 @@ class _RemoteSQLAuditRepository(AbstractAuditRepository):
         with self._lock, self._session() as conn:
             cur = conn.cursor()
             cur.execute("DELETE FROM repository_users WHERE repository_id = %s", (repo_id,))
+            cur.execute("DELETE FROM pipeline_variables WHERE repository_id = %s", (repo_id,))
             cur.execute("DELETE FROM managed_repositories WHERE id = %s", (repo_id,))
             return cur.rowcount > 0
 
@@ -1894,6 +2031,76 @@ class _RemoteSQLAuditRepository(AbstractAuditRepository):
                 "last_run_at": str(row["last_run_at"] or ""),
             }
         return out
+
+    def list_pipeline_variables(self, repository_id: str = "") -> list[PipelineVariableRecord]:
+        sql = "SELECT * FROM pipeline_variables WHERE repository_id = %s ORDER BY LOWER(name) ASC"
+        with self._lock, self._session() as conn:
+            cur = conn.cursor()
+            cur.execute(sql, (repository_id,))
+            rows = self._fetchall_dicts(cur)
+        return [SQLiteAuditRepository._row_to_pipeline_variable(row) for row in rows]
+
+    def get_pipeline_variable(self, repository_id: str, name: str) -> PipelineVariableRecord | None:
+        sql = "SELECT * FROM pipeline_variables WHERE repository_id = %s AND name = %s"
+        with self._lock, self._session() as conn:
+            cur = conn.cursor()
+            cur.execute(sql, (repository_id, name))
+            row = self._fetchone_dict(cur)
+        return SQLiteAuditRepository._row_to_pipeline_variable(row) if row else None
+
+    def upsert_pipeline_variable(self, var: PipelineVariableRecord) -> None:
+        now = ExecutionRecord.utc_now_iso()
+        var.created_at = var.created_at or now
+        var.updated_at = var.updated_at or now
+        with self._lock, self._session() as conn:
+            cur = conn.cursor()
+            cur.execute(
+                "SELECT id FROM pipeline_variables WHERE repository_id = %s AND name = %s",
+                (var.repository_id, var.name),
+            )
+            existing = self._fetchone_dict(cur)
+            if existing:
+                cur.execute(
+                    """
+                    UPDATE pipeline_variables
+                    SET value = %s, is_secret = %s, description = %s, updated_by = %s, updated_at = %s
+                    WHERE id = %s
+                    """,
+                    (
+                        var.value,
+                        1 if var.is_secret else 0,
+                        var.description,
+                        var.updated_by,
+                        var.updated_at,
+                        str(existing["id"]),
+                    ),
+                )
+            else:
+                cur.execute(
+                    """
+                    INSERT INTO pipeline_variables (
+                        id, repository_id, name, value, is_secret, description, updated_by, created_at, updated_at
+                    ) VALUES (%s, %s, %s, %s, %s, %s, %s, %s, %s)
+                    """,
+                    (
+                        var.id,
+                        var.repository_id,
+                        var.name,
+                        var.value,
+                        1 if var.is_secret else 0,
+                        var.description,
+                        var.updated_by,
+                        var.created_at,
+                        var.updated_at,
+                    ),
+                )
+
+    def delete_pipeline_variable(self, repository_id: str, name: str) -> bool:
+        sql = "DELETE FROM pipeline_variables WHERE repository_id = %s AND name = %s"
+        with self._lock, self._session() as conn:
+            cur = conn.cursor()
+            cur.execute(sql, (repository_id, name))
+            return cur.rowcount > 0
 
     @staticmethod
     def _row_to_local_user(row: dict[str, Any]) -> LocalUserRecord:

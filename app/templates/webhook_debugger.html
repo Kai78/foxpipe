@@ -1,5 +1,7 @@
 {% extends "base.html" %}
 
+{% block header_title %}Webhook Debugger{% endblock %}
+
 {% block head_extra %}
   <link rel="stylesheet" href="/static/vendor/highlight/highlight-theme.css?v=1" />
 {% endblock %}
@@ -8,13 +10,13 @@
   <div class="flex items-center gap-2 shrink-0">
     <a
       href="/config?section=webhook"
-      class="px-3.5 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+      class="px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
     >
       Webhook Config
     </a>
     <a
       href="/"
-      class="px-3.5 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+      class="px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
     >
       Executions
     </a>
@@ -22,42 +24,17 @@
 {% endblock %}
 
 {% block content %}
-  <!-- Page Header -->
-  <div class="mb-6 flex flex-col sm:flex-row sm:items-end sm:justify-between gap-4">
-    <div>
-      <h1 class="font-display text-2xl font-bold tracking-tight text-balance text-slate-900 dark:text-slate-100">
-        Webhook Debugger
-      </h1>
-      <p class="mt-1 text-sm text-slate-500 dark:text-slate-400">
-        Inspect raw JSON payloads received from GitLab, captured headers, and event/repository configuration matching.
-      </p>
-    </div>
-    <div class="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-500 dark:text-slate-400 shrink-0">
-      <span>Mode: <strong class="text-slate-700 dark:text-slate-200">{{ listener_label | default('Webhooks + Local Hooks') }}</strong></span>
-      {% if listen_webhooks | default(true) %}
-        <code class="px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-md text-slate-800 dark:text-slate-200">
-          POST /webhook/gitlab
-        </code>
-      {% endif %}
-      {% if listen_local_hooks | default(true) %}
-        <code class="px-2 py-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-md text-slate-800 dark:text-slate-200">
-          POST /hooks/local
-        </code>
-      {% endif %}
-    </div>
-  </div>
-
   {% if missing_requested_id %}
-    <div class="mb-5 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-900 rounded-xl px-4 py-3 text-sm text-amber-800 dark:text-amber-200">
+    <div class="shrink-0 bg-amber-50 dark:bg-amber-950/50 border border-amber-200 dark:border-amber-900 rounded-xl px-4 py-2.5 text-sm text-amber-800 dark:text-amber-200">
       Execution <code class="font-mono">{{ missing_requested_id }}</code> was not found; showing the latest webhook delivery instead.
     </div>
   {% endif %}
 
-  <!-- Filter Bar -->
+  <!-- Listener Mode + Filter Bar -->
   <form
     method="get"
     action="/webhooks/debugger"
-    class="mb-6 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col md:flex-row items-stretch md:items-center gap-3"
+    class="shrink-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3 flex flex-col lg:flex-row lg:items-center gap-2.5"
   >
     <div class="flex-1 min-w-0">
       <label for="debugger-search" class="sr-only">Search deliveries</label>
@@ -67,17 +44,26 @@
         type="search"
         value="{{ search_query }}"
         placeholder="Search by repository, branch, SHA, user, or execution ID..."
-        class="w-full px-3.5 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        class="w-full px-3 py-1.5 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
       />
     </div>
     <div class="flex flex-wrap items-center gap-2 shrink-0">
+      <div class="hidden xl:flex items-center gap-1.5 text-xs font-mono text-slate-500 dark:text-slate-400 pr-2 border-r border-slate-200 dark:border-slate-800">
+        <span><strong class="text-slate-700 dark:text-slate-200">{{ listener_label | default('Webhooks + Local Hooks') }}</strong></span>
+        {% if listen_webhooks | default(true) %}
+          <code class="px-1.5 py-0.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded text-slate-800 dark:text-slate-200">/webhook/gitlab</code>
+        {% endif %}
+        {% if listen_local_hooks | default(true) %}
+          <code class="px-1.5 py-0.5 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded text-slate-800 dark:text-slate-200">/hooks/local</code>
+        {% endif %}
+      </div>
       {% if managed_repos %}
         <label for="debugger-repo" class="sr-only">Repository</label>
         <select
           id="debugger-repo"
           name="repo_id"
           onchange="this.form.submit()"
-          class="px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+          class="px-2.5 py-1.5 text-xs sm:text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
         >
           <option value="">All Repositories</option>
           {% for mr in managed_repos %}
@@ -90,7 +76,7 @@
         id="debugger-event"
         name="event"
         onchange="this.form.submit()"
-        class="px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
+        class="px-2.5 py-1.5 text-xs sm:text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
       >
         <option value="all" {% if event_filter == 'all' %}selected{% endif %}>All Events</option>
         <option value="push" {% if event_filter == 'push' %}selected{% endif %}>Push</option>
@@ -99,14 +85,14 @@
       </select>
       <button
         type="submit"
-        class="px-4 py-2 text-sm font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+        class="px-3.5 py-1.5 text-xs sm:text-sm font-medium text-white bg-slate-900 dark:bg-blue-600 hover:bg-slate-800 dark:hover:bg-blue-700 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
       >
         Filter
       </button>
       {% if search_query or event_filter != 'all' or selected_repo_id %}
         <a
           href="/webhooks/debugger"
-          class="px-3 py-2 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+          class="px-2.5 py-1.5 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
         >
           Clear
         </a>
@@ -115,19 +101,19 @@
   </form>
 
   {% if executions or selected_record %}
-    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
+    <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 gap-4 overflow-y-auto lg:overflow-hidden">
       <!-- Left Pane: Recent Deliveries -->
       <section
         aria-label="Received webhook deliveries"
-        class="lg:col-span-4 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden"
+        class="lg:col-span-4 min-h-0 flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden"
       >
-        <div class="px-4 py-3.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+        <div class="shrink-0 px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
           <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Received Deliveries</h2>
           <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{{ executions | length }} shown</span>
         </div>
 
         {% if executions %}
-          <div class="max-h-[46rem] overflow-y-auto divide-y divide-slate-200 dark:divide-slate-800">
+          <div class="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-200 dark:divide-slate-800">
             {% for item in executions %}
               {% set is_selected = selected_record and item.id == selected_record.id %}
               <a
@@ -179,11 +165,11 @@
       </section>
 
       <!-- Right Pane: Diagnostics + Highlighted Raw JSON Payload -->
-      <div class="lg:col-span-8 space-y-6 min-w-0">
+      <div class="lg:col-span-8 min-h-0 flex flex-col gap-3 min-w-0 overflow-hidden">
         {% if selected_record %}
           <!-- Configuration Troubleshooting Summary -->
-          <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-            <div class="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-slate-200 dark:border-slate-800">
+          <section class="shrink-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+            <div class="flex flex-wrap items-start justify-between gap-3 pb-3 border-b border-slate-200 dark:border-slate-800">
               <div class="min-w-0">
                 <div class="flex flex-wrap items-center gap-2 text-xs font-mono text-slate-500 dark:text-slate-400">
                   <span class="text-slate-800 dark:text-slate-200 font-semibold">{{ selected_record.id }}</span>
@@ -192,7 +178,7 @@
                   <span aria-hidden="true">·</span>
                   <span class="tabular-nums">{{ selected_record.created_at | ts_fmt }}</span>
                 </div>
-                <h2 class="mt-1 font-display text-lg font-semibold text-slate-900 dark:text-slate-100 truncate">
+                <h2 class="mt-0.5 font-display text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
                   {{ selected_record.project_namespace or selected_record.project_name }}
                 </h2>
               </div>
@@ -207,14 +193,14 @@
             </div>
 
             {% if selected_record.error_message %}
-              <div class="mt-4 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-lg p-3 text-xs text-rose-800 dark:text-rose-200">
+              <div class="mt-3 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-lg p-2.5 text-xs text-rose-800 dark:text-rose-200">
                 <span class="font-semibold">Pipeline Error:</span>
                 <span class="font-mono break-all ml-1">{{ selected_record.error_message }}</span>
               </div>
             {% endif %}
 
-            <div class="mt-4 grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
-              <div class="p-3.5 rounded-lg bg-slate-50/90 dark:bg-slate-950/60 space-y-1.5">
+            <div class="mt-3 grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div class="p-3 rounded-lg bg-slate-50/90 dark:bg-slate-950/60 space-y-1">
                 <div class="font-semibold text-slate-700 dark:text-slate-300">Event Matching</div>
                 <div class="font-mono {% if diagnostics.event_status == 'allowed' %}text-emerald-700 dark:text-emerald-400{% else %}text-amber-700 dark:text-amber-400{% endif %}">
                   {{ diagnostics.event_detail }}
@@ -224,7 +210,7 @@
                 </div>
               </div>
 
-              <div class="p-3.5 rounded-lg bg-slate-50/90 dark:bg-slate-950/60 space-y-1.5">
+              <div class="p-3 rounded-lg bg-slate-50/90 dark:bg-slate-950/60 space-y-1">
                 <div class="font-semibold text-slate-700 dark:text-slate-300">Repository &amp; Host Check</div>
                 <div class="font-mono {% if diagnostics.host_status == 'allowed' %}text-emerald-700 dark:text-emerald-400{% else %}text-amber-700 dark:text-amber-400{% endif %}">
                   {{ diagnostics.host_detail }}
@@ -234,7 +220,7 @@
                 </div>
               </div>
 
-              <div class="p-3.5 rounded-lg bg-slate-50/90 dark:bg-slate-950/60 space-y-1.5">
+              <div class="p-3 rounded-lg bg-slate-50/90 dark:bg-slate-950/60 space-y-1">
                 <div class="font-semibold text-slate-700 dark:text-slate-300">Pipeline Discovery &amp; Context</div>
                 <div class="font-mono text-slate-800 dark:text-slate-200">
                   Config: {{ selected_record.pipeline_config_source or 'pending / fallback' }}
@@ -244,7 +230,7 @@
                 </div>
               </div>
 
-              <div class="p-3.5 rounded-lg bg-slate-50/90 dark:bg-slate-950/60 space-y-1.5">
+              <div class="p-3 rounded-lg bg-slate-50/90 dark:bg-slate-950/60 space-y-1">
                 <div class="flex items-center justify-between gap-2">
                   <div class="font-semibold text-slate-700 dark:text-slate-300">Captured Webhook Headers</div>
                   {% if captured_headers %}
@@ -258,7 +244,7 @@
                   {% endif %}
                 </div>
                 {% if captured_headers %}
-                  <div class="space-y-0.5 font-mono text-slate-600 dark:text-slate-400">
+                  <div class="space-y-0.5 font-mono text-slate-600 dark:text-slate-400 max-h-14 overflow-y-auto">
                     {% for hk, hv in captured_headers.items() %}
                       <div class="truncate" title="{{ hk }}: {{ hv }}">
                         <span class="text-slate-800 dark:text-slate-200">{{ hk }}:</span> {{ hv }}
@@ -275,10 +261,10 @@
           </section>
 
           <!-- Raw JSON Payload with Highlight.js Syntax Highlighting -->
-          <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden" aria-label="Raw JSON Payload">
-            <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+          <section class="flex-1 min-h-0 flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden" aria-label="Raw JSON Payload">
+            <div class="shrink-0 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
               <div class="flex items-center gap-3 min-w-0">
-                <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Raw JSON Payload</h2>
+                <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Raw JSON Payload</h2>
                 <span id="json-payload-stats" class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">
                   {{ payload_lines }} lines · {{ payload_bytes }} bytes
                 </span>
@@ -331,7 +317,7 @@
               </div>
             </div>
 
-            <div class="bg-slate-50 dark:bg-slate-950 p-5 overflow-x-auto max-h-[38rem] overflow-y-auto">
+            <div class="flex-1 min-h-0 bg-slate-50 dark:bg-slate-950 p-4 overflow-auto">
               <pre class="font-mono text-xs leading-relaxed m-0"><code id="raw-json-code" class="language-json">{{ raw_payload_pretty }}</code></pre>
             </div>
           </section>

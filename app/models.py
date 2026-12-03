@@ -207,6 +207,14 @@ class PipelineStepResult:
     status: str
     stage: str = ""
     config_file: str = ""
+    job_name: str = ""
+    exec_file: str = ""
+    exec_cwd: str = ""
+    when: str = "on_success"
+    allow_failure: bool = False
+    action_note: str = ""
+    action_by: str = ""
+    action_at: str = ""
 
 
 @dataclass(slots=True)
@@ -253,6 +261,21 @@ class RepositoryUserAccess:
     role: str = "operator"  # "viewer" | "operator" | "maintainer" | "admin"
     added_by: str = ""
     created_at: str = ""
+
+
+@dataclass(slots=True)
+class PipelineVariableRecord:
+    """Global (repository_id='') or per-repository pipeline secret or custom variable."""
+
+    id: str
+    repository_id: str = ""
+    name: str = ""
+    value: str = ""
+    is_secret: bool = False
+    description: str = ""
+    updated_by: str = ""
+    created_at: str = ""
+    updated_at: str = ""
 
 
 @dataclass(slots=True)

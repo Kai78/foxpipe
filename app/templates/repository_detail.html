@@ -1,6 +1,8 @@
 {% extends "base.html" %}
 {% from "partials/repo_file_browser.html" import render_repo_file_browser %}
 
+{% block header_title %}{{ repo.name }}{% endblock %}
+
 {% block head_extra %}
   <link rel="stylesheet" href="/static/vendor/highlight/highlight-theme.css?v=1" />
 {% endblock %}
@@ -14,7 +16,7 @@
         <input type="hidden" name="ref" value="{{ tree_data.active_ref if tree_data else repo.default_branch }}" />
         <button
           type="submit"
-          class="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
+          class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs sm:text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
         >
           <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M5.25 5.653c0-.856.917-1.398 1.667-.986l11.54 6.348a1.125 1.125 0 010 1.971l-11.54 6.347a1.125 1.125 0 01-1.667-.985V5.653z" />
@@ -25,7 +27,7 @@
     {% endif %}
     <a
       href="/repositories"
-      class="px-3.5 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+      class="px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
     >
       All Repositories
     </a>
@@ -34,106 +36,141 @@
 
 {% block content %}
   {% if notice %}
-    <div class="mb-5 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 rounded-xl px-4 py-3 text-sm text-emerald-800 dark:text-emerald-200">
+    <div class="shrink-0 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 rounded-xl px-4 py-2.5 text-sm text-emerald-800 dark:text-emerald-200">
       {{ notice }}
     </div>
   {% endif %}
   {% if error %}
-    <div class="mb-5 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-xl px-4 py-3 text-sm text-rose-800 dark:text-rose-200">
+    <div class="shrink-0 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-xl px-4 py-2.5 text-sm text-rose-800 dark:text-rose-200">
       {{ error }}
     </div>
   {% endif %}
 
-  <!-- Repository Identity Header -->
-  <div class="mb-5 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-    <div class="flex flex-col lg:flex-row lg:items-start justify-between gap-4">
-      <div class="min-w-0">
-        <div class="flex flex-wrap items-center gap-2.5">
-          <h1 class="font-display text-2xl font-bold tracking-tight text-balance text-slate-900 dark:text-slate-100 truncate">
-            {{ repo.name }}
-          </h1>
+  <!-- Column-Based Repository Workspace (Consistent with /repositories Split Layout) -->
+  <div class="flex-1 min-h-0 grid grid-cols-1 lg:grid-cols-12 grid-rows-[auto_minmax(0,1fr)] lg:grid-rows-1 gap-4 overflow-hidden">
+    <!-- Left Column: Repository Overview & Section Navigation -->
+    <aside
+      aria-label="Repository overview and sections"
+      class="lg:col-span-4 min-h-0 max-h-[40vh] lg:max-h-none flex flex-col bg-white/70 dark:bg-slate-900/40 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden"
+    >
+      <div class="shrink-0 px-4 py-2.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+        <div class="min-w-0">
+          <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{{ repo.name }}</h2>
+          <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">{{ repo.namespace }} · {{ repo.slug }}</div>
+        </div>
+        <div class="flex items-center gap-2 shrink-0">
+          {% if repo.is_default %}
+            <span class="font-mono text-[11px] font-semibold text-blue-700 dark:text-blue-400">Default</span>
+          {% endif %}
           <span class="inline-flex items-center gap-1.5 text-xs font-medium {% if repo.is_active %}text-emerald-700 dark:text-emerald-400{% else %}text-slate-400 dark:text-slate-500{% endif %}">
             <span class="w-2 h-2 rounded-xs {% if repo.is_active %}bg-emerald-500{% else %}bg-slate-400{% endif %}" aria-hidden="true"></span>
             <span>{{ 'Active' if repo.is_active else 'Disabled' }}</span>
           </span>
-          {% if repo.is_default %}
-            <span class="font-mono text-xs font-semibold text-blue-700 dark:text-blue-400">· Default</span>
+        </div>
+      </div>
+
+      <div class="flex-1 min-h-0 overflow-y-auto p-3 space-y-3">
+        <!-- Workspace Sections -->
+        <nav
+          class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-2 flex flex-row lg:flex-col gap-1 overflow-x-auto lg:overflow-x-visible"
+          aria-label="Repository sections"
+        >
+          {% set repo_tabs = [
+            ('files', 'Files', ''),
+            ('executions', 'Executions', summary_stats.total),
+            ('statistics', 'Statistics', ''),
+            ('variables', 'Secrets & Variables', (repo_secrets | length) + (repo_custom_vars | length)),
+            ('webhooks', 'Webhooks & Debugger', ''),
+            ('users', 'Users & Access', enriched_repo_users | length),
+            ('config', 'Configuration', ''),
+          ] %}
+          {% for key, label, count_val in repo_tabs %}
+            <a
+              href="/repositories/{{ repo.id }}?tab={{ key }}"
+              class="flex items-center justify-between gap-2 px-3 py-2 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 {% if active_tab == key %}bg-slate-900 dark:bg-blue-600 text-white{% else %}text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800{% endif %}"
+            >
+              <span>{{ label }}</span>
+              {% if count_val != '' %}
+                <span class="font-mono tabular-nums opacity-75">({{ count_val }})</span>
+              {% endif %}
+            </a>
+          {% endfor %}
+        </nav>
+
+        <!-- Repository Details Card -->
+        <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-3.5 space-y-2.5">
+          {% if repo.description %}
+            <p class="text-xs text-slate-600 dark:text-slate-400">{{ repo.description }}</p>
           {% endif %}
-          <span class="font-mono text-xs text-slate-500 dark:text-slate-400">· role: {{ repo_role }}</span>
+
+          <div class="p-2.5 rounded-lg bg-slate-50/90 dark:bg-slate-950/60 space-y-1.5 text-[11px] font-mono">
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-500 dark:text-slate-400 shrink-0">Git URL</span>
+              <span class="text-slate-800 dark:text-slate-200 truncate" title="{{ repo.git_url }}">{{ repo.git_url }}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-500 dark:text-slate-400 shrink-0">Branch / Role</span>
+              <span class="text-slate-800 dark:text-slate-200 truncate">{{ repo.default_branch }} · {{ repo_role }}</span>
+            </div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-slate-500 dark:text-slate-400 shrink-0">Listener</span>
+              <span class="text-slate-800 dark:text-slate-200 truncate">{{ effective_listener_label }}</span>
+            </div>
+            {% set primary_endpoint_url = repo_local_hook_url if effective_listener_mode == 'local_hooks' else repo_webhook_url %}
+            <div class="flex items-center justify-between gap-2 pt-1 border-t border-slate-200/70 dark:border-slate-800">
+              <code class="text-slate-800 dark:text-slate-200 truncate" title="{{ primary_endpoint_url }}">{{ primary_endpoint_url }}</code>
+              <button
+                type="button"
+                onclick="copyTextValue({{ primary_endpoint_url | tojson }}, this)"
+                class="font-sans px-2 py-0.5 text-[11px] font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded transition-colors whitespace-nowrap shrink-0"
+              >
+                Copy URL
+              </button>
+            </div>
+          </div>
+
+          <div class="grid grid-cols-3 gap-2 text-center border-t border-slate-100 dark:border-slate-800 pt-2">
+            <div>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">Runs</div>
+              <div class="font-mono tabular-nums text-xs font-semibold text-slate-900 dark:text-slate-100">{{ summary_stats.total }}</div>
+            </div>
+            <div>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">Passed</div>
+              <div class="font-mono tabular-nums text-xs font-semibold text-emerald-700 dark:text-emerald-400">{{ summary_stats.succeeded }}</div>
+            </div>
+            <div>
+              <div class="text-[10px] text-slate-500 dark:text-slate-400">Failed</div>
+              <div class="font-mono tabular-nums text-xs font-semibold text-rose-700 dark:text-rose-400">{{ summary_stats.failed }}</div>
+            </div>
+          </div>
+
           {% if is_global_admin and repo.is_active %}
-            <form method="post" action="/repositories/{{ repo.id }}/default" class="inline-block">
+            <form method="post" action="/repositories/{{ repo.id }}/default" class="pt-1">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <input type="hidden" name="action" value="{{ 'clear' if repo.is_default else 'set' }}" />
               <input type="hidden" name="return_to" value="detail" />
               <input type="hidden" name="tab" value="{{ active_tab }}" />
               <button
                 type="submit"
-                class="px-2 py-0.5 text-xs font-medium {% if repo.is_default %}text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/60{% else %}text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700{% endif %} rounded transition-colors whitespace-nowrap"
+                class="w-full px-2.5 py-1.5 text-xs font-medium {% if repo.is_default %}text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/60{% else %}text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700{% endif %} rounded-lg transition-colors whitespace-nowrap"
               >
-                {{ 'Unset Default' if repo.is_default else 'Set as Default' }}
+                {{ 'Unset Default Repository' if repo.is_default else 'Set as Default Repository' }}
               </button>
             </form>
           {% endif %}
         </div>
-
-        <div class="mt-1 flex flex-wrap items-center gap-x-4 gap-y-1 text-xs font-mono text-slate-500 dark:text-slate-400">
-          <span>{{ repo.namespace }}</span>
-          <span class="truncate max-w-md" title="{{ repo.git_url }}">{{ repo.git_url }}</span>
-          <span>branch: {{ repo.default_branch }}</span>
-        </div>
-
-        {% if repo.description %}
-          <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">{{ repo.description }}</p>
-        {% endif %}
       </div>
+    </aside>
 
-      <div class="flex flex-col sm:items-end gap-1.5 shrink-0 text-xs font-mono">
-        <div class="flex items-center gap-2 text-slate-500 dark:text-slate-400">
-          <span>Listener:</span>
-          <span class="font-semibold text-slate-800 dark:text-slate-200">{{ effective_listener_label }}</span>
-        </div>
-        {% set primary_endpoint_url = repo_local_hook_url if effective_listener_mode == 'local_hooks' else repo_webhook_url %}
-        <div class="flex items-center gap-2">
-          <code class="px-2.5 py-1 bg-slate-50 dark:bg-slate-950 border border-slate-200 dark:border-slate-800 rounded-md text-slate-800 dark:text-slate-200 max-w-xs sm:max-w-sm truncate">
-            {{ primary_endpoint_url }}
-          </code>
-          <button
-            type="button"
-            onclick="copyTextValue({{ primary_endpoint_url | tojson }}, this)"
-            class="px-2.5 py-1 font-sans text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap"
-          >
-            Copy URL
-          </button>
-        </div>
-      </div>
-    </div>
-
-    <!-- Workspace Tabs -->
-    <nav class="mt-5 pt-3 border-t border-slate-200 dark:border-slate-800 flex items-center gap-1 overflow-x-auto" aria-label="Repository sections">
-      {% set repo_tabs = [
-        ('files', 'Files & Directories', ''),
-        ('executions', 'Executions', summary_stats.total),
-        ('statistics', 'Statistics', ''),
-        ('webhooks', 'Webhooks & Debugger', ''),
-        ('users', 'Users & Access', enriched_repo_users | length),
-        ('config', 'Configuration', ''),
-      ] %}
-      {% for key, label, count_val in repo_tabs %}
-        <a
-          href="/repositories/{{ repo.id }}?tab={{ key }}"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors whitespace-nowrap shrink-0 {% if active_tab == key %}bg-slate-900 dark:bg-blue-600 text-white{% else %}text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800{% endif %}"
-        >
-          <span>{{ label }}</span>
-          {% if count_val != '' %}
-            <span class="font-mono tabular-nums opacity-75">({{ count_val }})</span>
-          {% endif %}
-        </a>
-      {% endfor %}
-    </nav>
-  </div>
-
-  <!-- TAB: FILES & DIRECTORIES -->
+    <!-- Right Column: Active Section Content -->
+    <div class="lg:col-span-8 min-h-0 flex flex-col overflow-hidden">
+      <div class="{% if active_tab == 'files' %}flex-1 min-h-0 flex flex-col overflow-hidden{% else %}flex-1 min-h-0 overflow-y-auto space-y-5 pr-0.5{% endif %}">
+  <!-- TAB: FILES -->
   {% if active_tab == 'files' %}
+    <div class="shrink-0 flex items-center justify-between gap-2 pb-2 px-1">
+      <h3 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">File &amp; Directory Explorer</h3>
+      <span class="text-xs font-mono text-slate-500 dark:text-slate-400">{{ repo.default_branch }}</span>
+    </div>
     {{ render_repo_file_browser(
       browser_id="workspace-repo-browser",
       repo=repo,
@@ -521,17 +558,44 @@
               {% endif %}
             </div>
             <div>
-              <label for="repo_allowed_events" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
-                Allowed GitLab Events (comma-separated, blank = inherit global)
+              <label for="repo_allowed_events_select" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">
+                Allowed GitLab Events (blank = inherit global)
               </label>
               <input
-                id="repo_allowed_events"
+                id="repo_allowed_events_input"
                 name="allowed_events"
-                type="text"
+                type="hidden"
                 value="{{ repo.allowed_events | join(', ') }}"
-                placeholder="Push Hook, Tag Push Hook, Merge Request Hook"
-                class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
               />
+              <select
+                id="repo_allowed_events_select"
+                onchange="addRepoAllowedEvent(this.value)"
+                {% if not can_maintain %}disabled{% endif %}
+                class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 disabled:opacity-60"
+              >
+                <option value="">Select GitLab event to add...</option>
+                {% set known_events = [
+                  'Push Hook',
+                  'Tag Push Hook',
+                  'Merge Request Hook',
+                  'System Hook',
+                  'Note Hook',
+                  'Pipeline Hook',
+                  'Job Hook',
+                  'Release Hook',
+                  'Deployment Hook',
+                  'Issue Hook',
+                  'Wiki Page Hook'
+                ] %}
+                {% for ev in known_events %}
+                  <option value="{{ ev }}">{{ ev }}</option>
+                {% endfor %}
+              </select>
+              <div
+                id="repo_allowed_events_tags"
+                class="mt-2 flex flex-wrap items-center gap-1.5 min-h-[1.75rem]"
+                aria-live="polite"
+              ></div>
             </div>
           </div>
           <div>
@@ -1230,16 +1294,393 @@
         </section>
       {% endif %}
     </div>
+  {% elif active_tab == 'variables' %}
+    <div class="space-y-6">
+      <!-- Repository Pipeline Secrets / Credentials -->
+      <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-slate-200 dark:border-slate-800">
+          <div>
+            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Repository Secrets &amp; Credentials</h2>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Encrypted credentials scoped to <span class="font-mono font-medium">{{ repo.name }}</span>. Values are write-only, override global keys with the same name, and are automatically replaced with <code class="font-mono">[MASKED]</code> in logs and audit records.
+            </p>
+          </div>
+          <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400 shrink-0">{{ repo_secrets | length }} secrets</span>
+        </div>
+
+        {% if can_maintain %}
+          <form method="post" action="/repositories/{{ repo.id }}/variables/save" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <input type="hidden" name="var_type" value="secret" />
+
+            <div class="md:col-span-3">
+              <label for="repo_secret_name" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Secret Name</label>
+              <input
+                id="repo_secret_name"
+                name="name"
+                type="text"
+                required
+                maxlength="128"
+                pattern="[A-Za-z_][A-Za-z0-9_]*"
+                placeholder="SERVICE_SECRET_KEY"
+                class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              />
+            </div>
+
+            <div class="md:col-span-4">
+              <label for="repo_secret_value" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Secret Value (write-only, min 4 chars)</label>
+              <input
+                id="repo_secret_value"
+                name="value"
+                type="password"
+                required
+                minlength="4"
+                autocomplete="new-password"
+                placeholder="Enter repository secret..."
+                class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              />
+            </div>
+
+            <div class="md:col-span-3">
+              <label for="repo_secret_desc" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Description (optional)</label>
+              <input
+                id="repo_secret_desc"
+                name="description"
+                type="text"
+                maxlength="255"
+                placeholder="API credential"
+                class="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              />
+            </div>
+
+            <div class="md:col-span-2 flex justify-end">
+              <button
+                type="submit"
+                class="w-full px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
+              >
+                Save Secret
+              </button>
+            </div>
+          </form>
+        {% else %}
+          <div class="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-lg px-3.5 py-2.5">
+            Read-only view. Maintainer or Administrator repository role is required to manage secrets and variables.
+          </div>
+        {% endif %}
+
+        {% if repo_secrets %}
+          <div class="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-slate-500 dark:text-slate-400 font-medium">
+                  <th class="py-2.5 px-4">Key</th>
+                  <th class="py-2.5 px-4">Value</th>
+                  <th class="py-2.5 px-4">Description</th>
+                  <th class="py-2.5 px-4">Updated</th>
+                  {% if can_maintain %}<th class="py-2.5 px-4 text-right">Action</th>{% endif %}
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+                {% for item in repo_secrets %}
+                  <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                    <td class="py-2.5 px-4 font-mono font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">{{ item.name }}</td>
+                    <td class="py-2.5 px-4 font-mono text-amber-800 dark:text-amber-300 whitespace-nowrap">
+                      <span class="px-2 py-0.5 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 rounded-md">{{ item.masked_preview }}</span>
+                    </td>
+                    <td class="py-2.5 px-4 text-slate-600 dark:text-slate-400">{{ item.description or '—' }}</td>
+                    <td class="py-2.5 px-4 font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                      {{ item.updated_by or 'maintainer' }} · {{ item.updated_at | ts_fmt }}
+                    </td>
+                    {% if can_maintain %}
+                      <td class="py-2.5 px-4 text-right whitespace-nowrap">
+                        <form method="post" action="/repositories/{{ repo.id }}/variables/delete" class="inline">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                          <input type="hidden" name="name" value="{{ item.name }}" />
+                          <button type="submit" class="px-2.5 py-1 text-xs font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-md transition-colors">
+                            Delete
+                          </button>
+                        </form>
+                      </td>
+                    {% endif %}
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="text-xs text-slate-500 dark:text-slate-400 py-1">No repository-specific secrets configured yet.</div>
+        {% endif %}
+      </section>
+
+      <!-- Repository Custom Variables -->
+      <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-slate-200 dark:border-slate-800">
+          <div>
+            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Repository Custom Variables</h2>
+            <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+              Non-secret environment variables injected alongside credentials when pipelines run for <span class="font-mono font-medium">{{ repo.name }}</span>.
+            </p>
+          </div>
+          <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400 shrink-0">{{ repo_custom_vars | length }} variables</span>
+        </div>
+
+        {% if can_maintain %}
+          <form method="post" action="/repositories/{{ repo.id }}/variables/save" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+            <input type="hidden" name="var_type" value="custom" />
+
+            <div class="md:col-span-3">
+              <label for="repo_custom_name" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Variable Name</label>
+              <input
+                id="repo_custom_name"
+                name="name"
+                type="text"
+                required
+                maxlength="128"
+                pattern="[A-Za-z_][A-Za-z0-9_]*"
+                placeholder="TARGET_ENV"
+                class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              />
+            </div>
+
+            <div class="md:col-span-4">
+              <label for="repo_custom_value" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Value</label>
+              <input
+                id="repo_custom_value"
+                name="value"
+                type="text"
+                placeholder="staging"
+                class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              />
+            </div>
+
+            <div class="md:col-span-3">
+              <label for="repo_custom_desc" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Description (optional)</label>
+              <input
+                id="repo_custom_desc"
+                name="description"
+                type="text"
+                maxlength="255"
+                placeholder="Deployment environment"
+                class="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              />
+            </div>
+
+            <div class="md:col-span-2 flex justify-end">
+              <button
+                type="submit"
+                class="w-full px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
+              >
+                Save Variable
+              </button>
+            </div>
+          </form>
+        {% endif %}
+
+        {% if repo_custom_vars %}
+          <div class="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-slate-500 dark:text-slate-400 font-medium">
+                  <th class="py-2.5 px-4">Key</th>
+                  <th class="py-2.5 px-4">Value</th>
+                  <th class="py-2.5 px-4">Description</th>
+                  <th class="py-2.5 px-4">Updated</th>
+                  {% if can_maintain %}<th class="py-2.5 px-4 text-right">Actions</th>{% endif %}
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+                {% for item in repo_custom_vars %}
+                  <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                    <td class="py-2.5 px-4 font-mono font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">{{ item.name }}</td>
+                    <td class="py-2.5 px-4 font-mono text-slate-700 dark:text-slate-300 break-all">{{ item.value if item.value != '' else '""' }}</td>
+                    <td class="py-2.5 px-4 text-slate-600 dark:text-slate-400">{{ item.description or '—' }}</td>
+                    <td class="py-2.5 px-4 font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                      {{ item.updated_by or 'maintainer' }} · {{ item.updated_at | ts_fmt }}
+                    </td>
+                    {% if can_maintain %}
+                      <td class="py-2.5 px-4 text-right whitespace-nowrap space-x-1.5">
+                        <button
+                          type="button"
+                          onclick="prefillCustomVariableForm('repo_custom', {{ item.name | tojson }}, {{ item.value | tojson }}, {{ item.description | tojson }})"
+                          class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors"
+                        >
+                          Edit
+                        </button>
+                        <form method="post" action="/repositories/{{ repo.id }}/variables/delete" class="inline">
+                          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                          <input type="hidden" name="name" value="{{ item.name }}" />
+                          <button type="submit" class="px-2.5 py-1 text-xs font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-md transition-colors">
+                            Delete
+                          </button>
+                        </form>
+                      </td>
+                    {% endif %}
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="text-xs text-slate-500 dark:text-slate-400 py-1">No repository-specific custom variables configured yet.</div>
+        {% endif %}
+      </section>
+
+      <!-- Inherited Global Secrets & Variables -->
+      <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+        <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
+          <div>
+            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Inherited Global Secrets &amp; Variables</h2>
+            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              Global defaults configured by administrators. Defining the same key above overrides the global value for this repository.
+            </p>
+          </div>
+          {% if is_global_admin %}
+            <a
+              href="/config?section=variables"
+              class="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+            >
+              Manage Global Variables
+            </a>
+          {% endif %}
+        </div>
+
+        {% if inherited_global_vars %}
+          <div class="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
+            <table class="w-full text-left border-collapse text-xs">
+              <thead>
+                <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-slate-500 dark:text-slate-400 font-medium">
+                  <th class="py-2.5 px-4">Key</th>
+                  <th class="py-2.5 px-4">Type</th>
+                  <th class="py-2.5 px-4">Value</th>
+                  <th class="py-2.5 px-4">Description</th>
+                  <th class="py-2.5 px-4 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+                {% for gv in inherited_global_vars %}
+                  <tr class="{% if gv.overridden %}opacity-65{% endif %} hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                    <td class="py-2.5 px-4 font-mono font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">{{ gv.name }}</td>
+                    <td class="py-2.5 px-4 whitespace-nowrap">
+                      {% if gv.is_secret %}
+                        <span class="px-2 py-0.5 font-mono text-[11px] bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 rounded-md">Secret</span>
+                      {% else %}
+                        <span class="px-2 py-0.5 font-mono text-[11px] bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 border border-slate-200 dark:border-slate-700 rounded-md">Variable</span>
+                      {% endif %}
+                    </td>
+                    <td class="py-2.5 px-4 font-mono text-slate-700 dark:text-slate-300 break-all">
+                      {% if gv.is_secret %}
+                        {{ gv.masked_preview }}
+                      {% else %}
+                        {{ gv.value if gv.value != '' else '""' }}
+                      {% endif %}
+                    </td>
+                    <td class="py-2.5 px-4 text-slate-600 dark:text-slate-400">{{ gv.description or '—' }}</td>
+                    <td class="py-2.5 px-4 text-right whitespace-nowrap">
+                      {% if gv.overridden %}
+                        <span class="px-2 py-0.5 font-mono text-[11px] bg-blue-50 dark:bg-blue-950/60 text-blue-700 dark:text-blue-300 border border-blue-200 dark:border-blue-800 rounded-md">
+                          Overridden by repository
+                        </span>
+                      {% else %}
+                        <span class="px-2 py-0.5 font-mono text-[11px] bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300 border border-emerald-200 dark:border-emerald-800 rounded-md">
+                          Active (inherited)
+                        </span>
+                      {% endif %}
+                    </td>
+                  </tr>
+                {% endfor %}
+              </tbody>
+            </table>
+          </div>
+        {% else %}
+          <div class="text-xs text-slate-500 dark:text-slate-400 py-1">No global secrets or custom variables are defined.</div>
+        {% endif %}
+      </section>
+    </div>
   {% endif %}
+      </div>
+    </div>
+  </div>
 {% endblock %}
 
 {% block scripts %}
   <script src="/static/vendor/highlight/highlight.min.js?v=1"></script>
-  <script src="/static/js/repo_file_browser.js?v=1"></script>
+  <script src="/static/js/repo_file_browser.js?v=2"></script>
   <script>
     const rawRepoPrettyJson = {{ raw_payload_pretty | tojson }};
     const postReceiveScriptText = {{ post_receive_script | tojson }};
     const postCommitScriptText = {{ post_commit_script | tojson }};
+    const repoAllowedEventsState = {{ repo.allowed_events | tojson }};
+    const globalAllowedEventsFallback = {{ global_config.webhook.allowed_events | tojson }};
+    const canMaintainRepoSettings = {{ can_maintain | tojson }};
+
+    function syncRepoAllowedEventsUI() {
+      const hiddenInput = document.getElementById("repo_allowed_events_input");
+      const tagsContainer = document.getElementById("repo_allowed_events_tags");
+      const selectEl = document.getElementById("repo_allowed_events_select");
+      if (!hiddenInput || !tagsContainer || !selectEl) return;
+
+      hiddenInput.value = repoAllowedEventsState.join(", ");
+      tagsContainer.replaceChildren();
+
+      if (repoAllowedEventsState.length === 0) {
+        const emptyHint = document.createElement("span");
+        emptyHint.className = "text-xs font-mono text-slate-500 dark:text-slate-400";
+        emptyHint.textContent =
+          globalAllowedEventsFallback && globalAllowedEventsFallback.length > 0
+            ? `Inheriting global: ${globalAllowedEventsFallback.join(", ")}`
+            : "Inheriting global: all GitLab webhook events allowed";
+        tagsContainer.appendChild(emptyHint);
+      } else {
+        repoAllowedEventsState.forEach((evName) => {
+          const tag = document.createElement("span");
+          tag.className =
+            "inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-mono bg-slate-100 dark:bg-slate-800 border border-slate-300 dark:border-slate-700 rounded-md text-slate-800 dark:text-slate-200 whitespace-nowrap shrink-0";
+
+          const label = document.createElement("span");
+          label.textContent = evName;
+          tag.appendChild(label);
+
+          if (canMaintainRepoSettings) {
+            const removeBtn = document.createElement("button");
+            removeBtn.type = "button";
+            removeBtn.className =
+              "ml-0.5 text-slate-500 dark:text-slate-400 hover:text-rose-700 dark:hover:text-rose-400 font-sans text-sm leading-none focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded";
+            removeBtn.setAttribute("aria-label", "Remove " + evName);
+            removeBtn.textContent = "×";
+            removeBtn.addEventListener("click", () => removeRepoAllowedEvent(evName));
+            tag.appendChild(removeBtn);
+          }
+
+          tagsContainer.appendChild(tag);
+        });
+      }
+
+      Array.from(selectEl.options).forEach((opt) => {
+        if (!opt.value) return;
+        opt.disabled = repoAllowedEventsState.includes(opt.value);
+      });
+    }
+
+    function addRepoAllowedEvent(value) {
+      const cleaned = (value || "").trim();
+      const selectEl = document.getElementById("repo_allowed_events_select");
+      if (cleaned && !repoAllowedEventsState.includes(cleaned)) {
+        repoAllowedEventsState.push(cleaned);
+        syncRepoAllowedEventsUI();
+      }
+      if (selectEl) {
+        selectEl.value = "";
+      }
+    }
+
+    function removeRepoAllowedEvent(value) {
+      const idx = repoAllowedEventsState.indexOf(value);
+      if (idx !== -1) {
+        repoAllowedEventsState.splice(idx, 1);
+        syncRepoAllowedEventsUI();
+      }
+    }
 
     function copyTextValue(text, btn) {
       if (window.foxpipeCopyText) {
@@ -1268,7 +1709,20 @@
       }
     }
 
+    function prefillCustomVariableForm(prefix, name, value, description) {
+      const nameEl = document.getElementById(prefix + "_name");
+      const valEl = document.getElementById(prefix + "_value");
+      const descEl = document.getElementById(prefix + "_desc");
+      if (nameEl) nameEl.value = name || "";
+      if (valEl) {
+        valEl.value = value || "";
+        valEl.focus();
+      }
+      if (descEl) descEl.value = description || "";
+    }
+
     document.addEventListener("DOMContentLoaded", () => {
+      syncRepoAllowedEventsUI();
       const webhookCodeEl = document.getElementById("repo-raw-json-code");
       if (webhookCodeEl && window.hljs && typeof window.hljs.highlightElement === "function") {
         window.hljs.highlightElement(webhookCodeEl);

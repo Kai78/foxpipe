@@ -249,9 +249,6 @@ def parse_gitlab_webhook(
                     if isinstance(person, dict):
                         target_list.append(_clean_str(person.get("username") or person.get("name")))
 
-    # Direct single-commit / note / custom commit event fallback
-    if not commit_title and mr_title:
-        commit_title = mr_title
     if not commit_title and tag_name:
         commit_title = f"Tag {tag_name}"
     if not commit_title and branch_name:
@@ -314,3 +311,30 @@ def _derive_event_header(object_kind: str, event_name: str) -> str:
         "system_hook": "System Hook",
     }
     return mapping.get(object_kind, event_name or "Push Hook")
+
+
+def synthesize_payload_from_record(original: Any) -> dict[str, Any]:
+    """Fallback payload builder if an older record lacked raw_payload."""
+    ref = (
+        f"refs/tags/{original.tag_name}"
+        if getattr(original, "tag_name", "")
+        else f"refs/heads/{getattr(original, 'branch_name', '') or 'main'}"
+    )
+    return {
+        "object_kind": original.object_kind,
+        "event_name": original.object_kind,
+        "ref": ref,
+        "after": original.commit_sha,
+        "checkout_sha": original.commit_sha,
+        "user_name": original.triggered_by_name,
+        "user_username": original.triggered_by_username,
+        "user_email": original.triggered_by_email,
+        "project": {
+            "name": original.project_name,
+            "path_with_namespace": original.project_namespace,
+            "git_ssh_url": original.git_ssh_url,
+            "git_http_url": original.git_ssh_url,
+        },
+        "commits": original.commits,
+        "total_commits_count": len(original.commits),
+    }

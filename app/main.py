@@ -60,6 +60,15 @@ def create_app(config_path: str | Path | None = None) -> FastAPI:
     application.include_router(dashboard_router)
     application.include_router(repositories_router)
 
+    @application.middleware("http")
+    async def no_store_html_responses(request, call_next):
+        response = await call_next(request)
+        content_type = response.headers.get("content-type", "")
+        if "text/html" in content_type and "cache-control" not in response.headers:
+            response.headers["Cache-Control"] = "no-store, no-cache, must-revalidate"
+            response.headers["Pragma"] = "no-cache"
+        return response
+
     return application
 
 

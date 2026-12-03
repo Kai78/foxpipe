@@ -1,31 +1,31 @@
 {% extends "base.html" %}
 
+{% block header_title %}Audit Logs{% endblock %}
+
 {% block header_action %}
   <a
     href="/logs?level={{ level_filter }}&limit={{ limit }}"
-    class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+    class="px-3.5 py-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
   >
     Refresh Logs
   </a>
 {% endblock %}
 
 {% block content %}
-  <div class="mb-6">
-    <h1 class="font-display text-2xl font-bold tracking-tight text-balance text-slate-900 dark:text-slate-100">foxpipe Logs</h1>
-    <p class="mt-1 text-sm text-slate-600 dark:text-slate-400 font-mono">{{ log_file_path }}</p>
-  </div>
-
-  <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
-    <div class="p-4 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
-      <div class="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg self-start">
-        {% for lvl in ['ALL', 'INFO', 'WARNING', 'ERROR'] %}
-          <a
-            href="/logs?level={{ lvl }}&limit={{ limit }}"
-            class="px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 {% if level_filter == lvl %}bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100{% endif %}"
-          >
-            {{ lvl }}
-          </a>
-        {% endfor %}
+  <section class="flex-1 min-h-0 flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
+    <div class="shrink-0 p-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3">
+      <div class="flex flex-wrap items-center gap-3">
+        <div class="flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg">
+          {% for lvl in ['ALL', 'INFO', 'WARNING', 'ERROR'] %}
+            <a
+              href="/logs?level={{ lvl }}&limit={{ limit }}"
+              class="px-3 py-1 text-xs font-medium rounded-md transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 {% if level_filter == lvl %}bg-white dark:bg-slate-900 text-slate-900 dark:text-slate-100 shadow-xs{% else %}text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100{% endif %}"
+            >
+              {{ lvl }}
+            </a>
+          {% endfor %}
+        </div>
+        <span class="font-mono text-xs text-slate-500 dark:text-slate-400 truncate max-w-xs sm:max-w-md" title="{{ log_file_path }}">{{ log_file_path }}</span>
       </div>
 
       <div class="flex flex-wrap items-center gap-2.5">
@@ -51,7 +51,7 @@
     </div>
 
     {% if log_entries %}
-      <div id="logs-entry-list" class="divide-y divide-slate-200 dark:divide-slate-800 font-mono text-xs">
+      <div id="logs-entry-list" class="flex-1 min-h-0 overflow-y-auto divide-y divide-slate-200 dark:divide-slate-800 font-mono text-xs">
         {% for entry in log_entries %}
           <div class="log-entry-row px-5 py-2.5 flex flex-col sm:flex-row sm:items-baseline gap-2 sm:gap-4 hover:bg-slate-50 dark:hover:bg-slate-800/50">
             <span class="tabular-nums text-slate-400 dark:text-slate-500 shrink-0">{{ entry.timestamp or '—' }}</span>

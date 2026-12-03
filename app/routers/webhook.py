@@ -17,6 +17,7 @@ from app.auth import (
     get_session_user,
     has_repository_role,
     is_global_admin,
+    verify_csrf_token,
     verify_same_origin,
 )
 from app.config import (
@@ -33,7 +34,8 @@ from app.local_hooks import (
 from app.local_simulator import build_simulated_webhook_payload, ensure_sample_bare_repository
 from app.logging_config import get_logger
 from app.models import ExecutionRecord, ExecutionStatus, ManagedRepository
-from app.webhook_parser import parse_gitlab_webhook
+from app.webhook_parser import parse_gitlab_webhook, synthesize_payload_from_record
+from app.worker import StepActionError
 
 router = APIRouter(tags=["webhooks"])
 
@@ -221,33 +223,6 @@ def _enqueue_webhook(
     )
 
 
-def _synthesize_payload_from_record(original: ExecutionRecord) -> dict[str, Any]:
-    """Fallback payload builder if an older record lacked raw_payload."""
-    ref = (
-        f"refs/tags/{original.tag_name}"
-        if original.tag_name
-        else f"refs/heads/{original.branch_name or 'main'}"
-    )
-    return {
-        "object_kind": original.object_kind,
-        "event_name": original.object_kind,
-        "ref": ref,
-        "after": original.commit_sha,
-        "checkout_sha": original.commit_sha,
-        "user_name": original.triggered_by_name,
-        "user_username": original.triggered_by_username,
-        "user_email": original.triggered_by_email,
-        "project": {
-            "name": original.project_name,
-            "path_with_namespace": original.project_namespace,
-            "git_ssh_url": original.git_ssh_url,
-            "git_http_url": original.git_ssh_url,
-        },
-        "commits": original.commits,
-        "total_commits_count": len(original.commits),
-    }
-
-
 def rerun_execution_by_id(
     request: Request,
     execution_id: str,
@@ -265,7 +240,7 @@ def rerun_execution_by_id(
     effective_config = restore_execution_config(config, snapshot)
     raw_headers = snapshot.get("headers") if isinstance(snapshot.get("headers"), dict) else {}
     headers = dict(raw_headers) if raw_headers else {"X-Gitlab-Event": original.event_name}
-    payload = original.raw_payload if original.raw_payload else _synthesize_payload_from_record(original)
+    payload = original.raw_payload if original.raw_payload else synthesize_payload_from_record(original)
     if not snapshot:
         snapshot = snapshot_execution_config(effective_config, headers)
 
@@ -734,6 +709,11 @@ async def api_get_execution(request: Request, execution_id: str) -> dict[str, An
         "variables": record.variables,
         "steps": record.steps,
         "pipeline_config_source": record.pipeline_config_source,
+        "pipeline_commands": (
+            record.config_snapshot.get("pipeline_commands", [])
+            if isinstance(record.config_snapshot, dict)
+            else []
+        ),
         "cleanup_verified": record.cleanup_verified,
         "clone_duration_ms": record.clone_duration_ms,
         "total_duration_ms": record.total_duration_ms,
@@ -774,6 +754,63 @@ async def api_rerun_execution(request: Request, execution_id: str) -> JSONRespon
             "active_count": queue_snap.get("active_count", 0),
             "redirect_url": f"/executions/{new_record.id}",
         },
+    )
+
+
+@router.post("/api/executions/{execution_id}/steps/{step_index}/action")
+async def api_execution_step_action(
+    request: Request,
+    execution_id: str,
+    step_index: int,
+) -> JSONResponse:
+    """Perform confirm, cancel, rerun, or set_ok on a single pipeline step."""
+    user = _require_api_session(request)
+    verify_same_origin(request)
+    config = request.app.state.config
+    repository = request.app.state.repository
+
+    try:
+        body = await request.json()
+    except Exception:
+        body = {}
+    if not isinstance(body, dict):
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="Request body must be a JSON object.")
+
+    csrf_token = str(body.get("csrf_token") or request.headers.get("X-CSRF-Token") or "").strip()
+    if not verify_csrf_token(csrf_token, max_age=config.auth.session_max_age_seconds):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Invalid or expired CSRF token.")
+
+    record = repository.get_execution(execution_id)
+    if not record:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Execution record not found.")
+
+    if record.repository_id:
+        if not has_repository_role(user, record.repository_id, "operator", config, repository):
+            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Operator permission required for step actions.")
+    elif not is_global_admin(user, config, repository):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Administrator permission required for step actions.")
+
+    if step_index < 1:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail="step_index must be >= 1.")
+
+    action = str(body.get("action") or "").strip().lower()
+    worker = getattr(request.app.state, "worker", None)
+    if worker is None:
+        raise HTTPException(status_code=status.HTTP_503_SERVICE_UNAVAILABLE, detail="Pipeline worker is unavailable.")
+
+    try:
+        result = worker.perform_step_action(
+            execution_id=execution_id,
+            step_index=step_index,
+            action=action,
+            actor=user.username,
+        )
+    except StepActionError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+    return JSONResponse(
+        status_code=status.HTTP_202_ACCEPTED if result.get("background_started") else status.HTTP_200_OK,
+        content=result,
     )
 
 

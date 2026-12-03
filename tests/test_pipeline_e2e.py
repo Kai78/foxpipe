@@ -91,6 +91,14 @@ auth:
         assert [s["name"] for s in final_data["steps"]] == ["verify_checkout", "unit_tests"]
         assert "verified-" in final_data["steps"][1]["stdout"]
         assert any(f["path"] == "src/calculator.py" for f in final_data["changed_files"])
+        pipeline_cmds = final_data.get("pipeline_commands") or []
+        assert len(pipeline_cmds) >= 1
+        assert "gitlab-ci-local" in pipeline_cmds[0]["formatted"]
+        assert "--file" in pipeline_cmds[0]["formatted"]
+        assert ".gitlab-ci.yml" in pipeline_cmds[0]["formatted"]
+        stored_record = app.state.repository.get_execution(exec_id)
+        assert stored_record is not None
+        assert stored_record.config_snapshot.get("pipeline_commands") == pipeline_cmds
         # Verify temp workspace directory was removed completely
         assert not any(work_base.iterdir())
 
@@ -98,10 +106,14 @@ auth:
         dash_html = client.get("/")
         assert dash_html.status_code == 200
         assert exec_id in dash_html.text
+        assert "View SSH &amp; Config" not in dash_html.text
 
         detail_html = client.get(f"/executions/{exec_id}")
         assert detail_html.status_code == 200
         assert "GITLAB_BRANCH" in detail_html.text
+        assert "Pipeline Trigger Command" in detail_html.text
+        assert "gitlab-ci-local" in detail_html.text
+        assert "--file .gitlab-ci.yml" in detail_html.text
 
         # Verify friendly logfile created
         assert log_file.exists()
@@ -583,7 +595,11 @@ manual_deploy:
 
         assert detail["status"] == "succeeded"
         assert detail["pipeline_config_source"] == ".gitlab-ci.yml"
-        assert [s["name"] for s in detail["steps"]] == ["compile_job", "verify_main_only"]
+        assert [s["name"] for s in detail["steps"]] == ["compile_job", "verify_main_only", "manual_deploy"]
+        assert detail["steps"][0]["status"] == "succeeded"
+        assert detail["steps"][1]["status"] == "succeeded"
+        assert detail["steps"][2]["status"] == "waiting_confirmation"
+        assert "manual-only" not in detail["steps"][2]["stdout"]
         assert "SHARED_PRE_HOOK" in detail["steps"][0]["stdout"]
         assert "flavor=release branch=main" in detail["steps"][1]["stdout"]
 
@@ -1010,6 +1026,696 @@ auth:
         ]
         assert "/services/api" in d2["steps"][2]["stdout"]
         assert "/services/web" in d2["steps"][3]["stdout"]
+
+
+def test_pipeline_secrets_and_custom_variables_injection_and_masking(tmp_path: Path) -> None:
+    """Verify global & per-repo secrets and custom vars inject into gitlab-ci-local while masking secrets everywhere."""
+    import re
+    import subprocess
+
+    bare_repo = tmp_path / "remotes" / "secrets-service.git"
+    bare_repo.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "--bare", str(bare_repo)], check=True, capture_output=True)
+
+    work_clone = tmp_path / "work_secrets"
+    subprocess.run(["git", "clone", str(bare_repo), str(work_clone)], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(work_clone), "config", "user.email", "dev@example.com"], check=True)
+    subprocess.run(["git", "-C", str(work_clone), "config", "user.name", "Dev User"], check=True)
+    subprocess.run(["git", "-C", str(work_clone), "checkout", "-b", "main"], check=True, capture_output=True)
+
+    # Verify real injected values inside script execution AND deliberately print secrets to stdout & stderr
+    (work_clone / ".gitlab-ci.yml").write_text(
+        """stages:
+  - verify
+
+check_env:
+  stage: verify
+  script:
+    - '[ "$GLOBAL_SECRET_KEY" = "glsec-global-secret-value-11" ]'
+    - '[ "$REPO_SECRET_KEY" = "rpsec-repo-secret-value-22" ]'
+    - '[ "$GLOBAL_CUSTOM_VAR" = "alpha-region" ]'
+    - '[ "$OVERRIDE_VAR" = "repo-wins" ]'
+    - 'echo "CUSTOM=$GLOBAL_CUSTOM_VAR OVERRIDE=$OVERRIDE_VAR"'
+    - 'echo "LEAK_OUT=$GLOBAL_SECRET_KEY::$REPO_SECRET_KEY"'
+    - 'echo "LEAK_ERR=$REPO_SECRET_KEY" >&2'
+""",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "-C", str(work_clone), "add", "."], check=True)
+    subprocess.run(["git", "-C", str(work_clone), "commit", "-m", "Add secrets test CI"], check=True, capture_output=True)
+    subprocess.run(["git", "-C", str(work_clone), "push", "-u", "origin", "main"], check=True, capture_output=True)
+    sha = subprocess.run(["git", "-C", str(work_clone), "rev-parse", "HEAD"], check=True, capture_output=True, text=True).stdout.strip()
+
+    db_file = tmp_path / "data" / "secrets_e2e.db"
+    log_file = tmp_path / "logs" / "secrets_e2e.log"
+    work_base = tmp_path / "workspaces"
+    cfg_file = tmp_path / "config.yaml"
+    cfg_file.write_text(
+        f"""
+server:
+  host: "127.0.0.1"
+  port: 8000
+  app_title: "foxpipe Secrets E2E"
+webhook:
+  secret_token: "test-secret-token"
+  allowed_events: ["Push Hook"]
+  enable_local_simulator: true
+ssh:
+  private_key_path: "{tmp_path}/keys/id_ed25519"
+  strict_host_key_checking: "no"
+  clone_timeout_seconds: 30
+  clone_depth: 20
+pipeline:
+  temp_base_dir: "{work_base}"
+  repo_config_filename: ".gitlab-ci.yml"
+  executor: "shell"
+  shell_isolation: true
+  step_timeout_seconds: 30
+  max_background_workers: 1
+  secure_cleanup: true
+database:
+  engine: "sqlite"
+  sqlite_path: "{db_file}"
+  allowed_dir: "{tmp_path}/data"
+  wal_mode: true
+logging:
+  log_file: "{log_file}"
+  level: "INFO"
+  max_bytes: 1048576
+  backup_count: 2
+auth:
+  enabled: true
+""",
+        encoding="utf-8",
+    )
+
+    from app.variables_service import save_pipeline_variable
+    from app.models import ManagedRepository
+
+    app = create_app(cfg_file)
+    with TestClient(app) as client:
+        # Claim admin
+        setup_html = client.get("/login").text
+        m = re.search(r'name="csrf_token"\s+value="([^"]+)"', setup_html)
+        assert m
+        claim = client.post(
+            "/login/setup",
+            data={
+                "csrf_token": m.group(1),
+                "username": "admin",
+                "passcode": "admin-password-123",
+                "confirm_passcode": "admin-password-123",
+                "next_url": "/",
+            },
+            follow_redirects=False,
+        )
+        assert claim.status_code == 303
+
+        # Register repository directly via repo store
+        repo = ManagedRepository(
+            id="repo-sec-e2e",
+            slug="secrets-service",
+            name="Secrets Service",
+            namespace="platform/secrets-service",
+            description="Secrets E2E test repo",
+            git_url=f"file://{bare_repo}",
+            default_branch="main",
+            webhook_secret="repo-wh-secret",
+        )
+        app.state.repository.create_managed_repository(repo)
+
+        global_secret_val = "glsec-global-secret-value-11"
+        repo_secret_val = "rpsec-repo-secret-value-22"
+
+        save_pipeline_variable(
+            app.state.repository,
+            repository_id="",
+            name="GLOBAL_SECRET_KEY",
+            value=global_secret_val,
+            is_secret=True,
+            description="Global secret",
+            updated_by="admin",
+        )
+        save_pipeline_variable(
+            app.state.repository,
+            repository_id="",
+            name="GLOBAL_CUSTOM_VAR",
+            value="alpha-region",
+            is_secret=False,
+            description="Global custom var",
+            updated_by="admin",
+        )
+        save_pipeline_variable(
+            app.state.repository,
+            repository_id="",
+            name="OVERRIDE_VAR",
+            value="global-loses",
+            is_secret=False,
+            description="Global override test",
+            updated_by="admin",
+        )
+        save_pipeline_variable(
+            app.state.repository,
+            repository_id=repo.id,
+            name="REPO_SECRET_KEY",
+            value=repo_secret_val,
+            is_secret=True,
+            description="Repo secret",
+            updated_by="admin",
+        )
+        save_pipeline_variable(
+            app.state.repository,
+            repository_id=repo.id,
+            name="OVERRIDE_VAR",
+            value="repo-wins",
+            is_secret=False,
+            description="Repo override",
+            updated_by="admin",
+        )
+
+        # Trigger repository webhook
+        resp = client.post(
+            f"/webhook/gitlab/{repo.slug}",
+            headers={"X-Gitlab-Event": "Push Hook", "X-Gitlab-Token": "repo-wh-secret"},
+            json={
+                "object_kind": "push",
+                "event_name": "push",
+                "ref": "refs/heads/main",
+                "checkout_sha": sha,
+                "after": sha,
+                "user_name": "CI Bot",
+                "user_username": "cibot",
+                "user_email": "ci@example.com",
+                "project": {
+                    "name": "secrets-service",
+                    "path_with_namespace": "platform/secrets-service",
+                    "git_ssh_url": f"file://{bare_repo}",
+                },
+            },
+        )
+        assert resp.status_code == 202
+        exec_id = resp.json()["execution_id"]
+
+        deadline = time.monotonic() + 25.0
+        detail = {}
+        while time.monotonic() < deadline:
+            detail = client.get(f"/api/executions/{exec_id}").json()
+            if detail["status"] in {"succeeded", "failed"}:
+                break
+            time.sleep(0.15)
+
+        assert detail["status"] == "succeeded", f"Pipeline failed: {detail}"
+        step = detail["steps"][0]
+
+        # Custom variables are injected and visible
+        assert "CUSTOM=alpha-region OVERRIDE=repo-wins" in step["stdout"]
+        assert detail["variables"]["GLOBAL_CUSTOM_VAR"] == "alpha-region"
+        assert detail["variables"]["OVERRIDE_VAR"] == "repo-wins"
+
+        # Secret keys are masked in variables audit map
+        assert detail["variables"]["GLOBAL_SECRET_KEY"] == "[MASKED]"
+        assert detail["variables"]["REPO_SECRET_KEY"] == "[MASKED]"
+
+        # Secrets MUST be scrubbed from stdout, stderr, command, HTML, SSE JSON, and .log export
+        assert "LEAK_OUT=[MASKED]::[MASKED]" in step["stdout"]
+        assert "LEAK_ERR=[MASKED]" in step["stderr"]
+        for leaked in (global_secret_val, repo_secret_val):
+            assert leaked not in step["stdout"]
+            assert leaked not in step["stderr"]
+            assert leaked not in step["command"]
+
+            exec_html = client.get(f"/executions/{exec_id}").text
+            assert leaked not in exec_html
+            assert "[MASKED]" in exec_html
+
+            stream_json = client.get(f"/api/executions/{exec_id}/stream").text
+            assert leaked not in stream_json
+
+            log_export = client.get(f"/executions/{exec_id}/logs/download").text
+            assert leaked not in log_export
+            assert "LEAK_OUT=[MASKED]::[MASKED]" in log_export
+
+
+def test_pipeline_step_actions_confirm_set_ok_rerun_and_cancel(tmp_path: Path) -> None:
+    """Verify per-step confirm (manual jobs), rerun, set_ok, and live cancel with secret masking and CSRF."""
+    import re
+    import subprocess
+    from app.variables_service import save_pipeline_variable
+
+    db_file = tmp_path / "data" / "step_actions.db"
+    log_file = tmp_path / "logs" / "step_actions.log"
+    work_base = tmp_path / "workspaces"
+    cfg_file = tmp_path / "config.yaml"
+    marker_file = tmp_path / "flaky_pass.flag"
+    deploy_secret_val = "s3cr3t-deploy-token-42"
+
+    bare_repo = tmp_path / "repos" / "actions-service.git"
+    work_seed = tmp_path / "seed"
+    bare_repo.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "--bare", str(bare_repo)], check=True, capture_output=True)
+    subprocess.run(["git", "clone", str(bare_repo), str(work_seed)], check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.name", "CI"], cwd=str(work_seed), check=True)
+    subprocess.run(["git", "config", "user.email", "ci@example.com"], cwd=str(work_seed), check=True)
+    subprocess.run(["git", "checkout", "-B", "main"], cwd=str(work_seed), check=True)
+
+    (work_seed / ".gitlab-ci.yml").write_text(
+        f"""
+stages:
+  - build
+  - test
+  - deploy
+
+build_job:
+  stage: build
+  script:
+    - echo "BUILD_JOB_OK"
+
+flaky_job:
+  stage: test
+  script:
+    - |
+      if [ ! -f "{marker_file}" ]; then
+        echo "FLAKY_FAIL_FIRST"
+        exit 1
+      fi
+      echo "FLAKY_RERUN_PASS"
+
+deploy_manual:
+  stage: deploy
+  when: manual
+  script:
+    - echo "DEPLOY_OK secret=$DEPLOY_SECRET"
+""",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "add", "."], cwd=str(work_seed), check=True)
+    subprocess.run(["git", "commit", "-m", "Add pipeline with manual and flaky jobs"], cwd=str(work_seed), check=True)
+    subprocess.run(["git", "push", "origin", "main"], cwd=str(work_seed), check=True)
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(work_seed), text=True).strip()
+
+    cfg_file.write_text(
+        f"""
+server:
+  host: "127.0.0.1"
+  port: 8000
+  app_title: "Step Actions Runner"
+webhook:
+  secret_token: "test-secret"
+  allowed_events: ["Push Hook"]
+  enable_local_simulator: true
+ssh:
+  private_key_path: "{tmp_path}/keys/id_ed25519"
+  strict_host_key_checking: "no"
+  clone_timeout_seconds: 30
+  clone_depth: 20
+pipeline:
+  temp_base_dir: "{work_base}"
+  repo_config_filename: ".gitlab-ci.yml"
+  step_timeout_seconds: 30
+  max_background_workers: 2
+  secure_cleanup: true
+database:
+  engine: "sqlite"
+  sqlite_path: "{db_file}"
+  allowed_dir: "{tmp_path}/data"
+  wal_mode: true
+logging:
+  log_file: "{log_file}"
+  level: "INFO"
+  max_bytes: 1048576
+  backup_count: 2
+auth:
+  enabled: false
+""",
+        encoding="utf-8",
+    )
+
+    app = create_app(cfg_file)
+    with TestClient(app) as client:
+        save_pipeline_variable(
+            app.state.repository,
+            repository_id="",
+            name="DEPLOY_SECRET",
+            value=deploy_secret_val,
+            is_secret=True,
+            description="Deploy token",
+            updated_by="admin",
+        )
+
+        # 1. Trigger pipeline -> build passes, flaky fails, deploy_manual waits for confirmation
+        resp = client.post(
+            "/webhook/gitlab",
+            headers={"X-Gitlab-Event": "Push Hook", "X-Gitlab-Token": "test-secret"},
+            json={
+                "object_kind": "push",
+                "event_name": "push",
+                "ref": "refs/heads/main",
+                "checkout_sha": sha,
+                "after": sha,
+                "user_name": "Operator",
+                "user_username": "operator",
+                "user_email": "op@example.com",
+                "project": {
+                    "name": "actions-service",
+                    "path_with_namespace": "platform/actions-service",
+                    "git_ssh_url": f"file://{bare_repo}",
+                },
+            },
+        )
+        assert resp.status_code == 202
+        exec_id = resp.json()["execution_id"]
+
+        deadline = time.monotonic() + 25.0
+        detail = {}
+        while time.monotonic() < deadline:
+            detail = client.get(f"/api/executions/{exec_id}").json()
+            if detail["status"] in {"succeeded", "failed"}:
+                break
+            time.sleep(0.15)
+
+        assert detail["status"] == "failed"
+        steps = detail["steps"]
+        assert [s["name"] for s in steps] == ["build_job", "flaky_job", "deploy_manual"]
+        assert steps[0]["status"] == "succeeded"
+        assert steps[1]["status"] == "failed"
+        assert steps[2]["status"] == "waiting_confirmation"
+
+        html = client.get(f"/executions/{exec_id}").text
+        assert "handleStepAction" in html
+        assert "Awaiting confirmation" in html
+        csrf_match = re.search(r'name="csrf_token"\s+value="([^"]+)"', html)
+        assert csrf_match is not None
+        csrf_token = csrf_match.group(1)
+
+        # Invalid CSRF / action / step_index checks
+        bad_csrf = client.post(
+            f"/api/executions/{exec_id}/steps/2/action",
+            json={"action": "set_ok", "csrf_token": "invalid-token"},
+        )
+        assert bad_csrf.status_code == 403
+
+        bad_action = client.post(
+            f"/api/executions/{exec_id}/steps/2/action",
+            json={"action": "explode", "csrf_token": csrf_token},
+        )
+        assert bad_action.status_code == 400
+
+        bad_step = client.post(
+            f"/api/executions/{exec_id}/steps/99/action",
+            json={"action": "set_ok", "csrf_token": csrf_token},
+        )
+        assert bad_step.status_code == 404
+
+        # 2. Test Set to OK on failed flaky_job -> overall status becomes succeeded
+        ok_resp = client.post(
+            f"/api/executions/{exec_id}/steps/2/action",
+            json={"action": "set_ok", "csrf_token": csrf_token},
+        )
+        assert ok_resp.status_code == 200
+        ok_data = ok_resp.json()
+        assert ok_data["execution_status"] == "succeeded"
+        assert ok_data["step"]["status"] == "succeeded"
+        assert ok_data["step"]["exit_code"] == 0
+        assert "Manually marked OK" in ok_data["step"]["action_note"]
+
+        # 3. Test Rerun on flaky_job (create marker so single-step rerun passes!)
+        marker_file.write_text("ok", encoding="utf-8")
+        rerun_resp = client.post(
+            f"/api/executions/{exec_id}/steps/2/action",
+            json={"action": "rerun", "csrf_token": csrf_token},
+        )
+        assert rerun_resp.status_code == 202
+        assert rerun_resp.json()["background_started"] is True
+
+        deadline = time.monotonic() + 25.0
+        while time.monotonic() < deadline:
+            detail = client.get(f"/api/executions/{exec_id}").json()
+            if detail["status"] in {"succeeded", "failed"} and detail["steps"][1]["status"] == "succeeded":
+                break
+            time.sleep(0.15)
+        assert detail["status"] == "succeeded"
+        assert "FLAKY_RERUN_PASS" in detail["steps"][1]["stdout"]
+
+        # 4. Test Confirm on manual step deploy_manual (runs ONLY deploy_manual & masks secret!)
+        confirm_resp = client.post(
+            f"/api/executions/{exec_id}/steps/3/action",
+            json={"action": "confirm", "csrf_token": csrf_token},
+        )
+        assert confirm_resp.status_code == 202
+        assert confirm_resp.json()["background_started"] is True
+
+        deadline = time.monotonic() + 25.0
+        while time.monotonic() < deadline:
+            detail = client.get(f"/api/executions/{exec_id}").json()
+            if detail["status"] in {"succeeded", "failed"} and detail["steps"][2]["status"] in {"succeeded", "failed"}:
+                break
+            time.sleep(0.15)
+        assert detail["status"] == "succeeded"
+        assert detail["steps"][2]["status"] == "succeeded"
+        assert "DEPLOY_OK secret=[MASKED]" in detail["steps"][2]["stdout"]
+        assert deploy_secret_val not in detail["steps"][2]["stdout"]
+        assert not any(work_base.iterdir())
+
+        # 5. Test Cancel on a slow running step
+        (work_seed / ".gitlab-ci.yml").write_text(
+            """
+stages:
+  - wait
+  - after
+
+slow_step:
+  stage: wait
+  script:
+    - echo "SLOW_STARTED"
+    - sleep 15
+    - echo "SHOULD_NOT_FINISH"
+
+after_step:
+  stage: after
+  script:
+    - echo "AFTER_OK"
+""",
+            encoding="utf-8",
+        )
+        subprocess.run(["git", "add", "."], cwd=str(work_seed), check=True)
+        subprocess.run(["git", "commit", "-m", "Add slow pipeline"], cwd=str(work_seed), check=True)
+        subprocess.run(["git", "push", "origin", "main"], cwd=str(work_seed), check=True)
+        slow_sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(work_seed), text=True).strip()
+
+        slow_resp = client.post(
+            "/webhook/gitlab",
+            headers={"X-Gitlab-Event": "Push Hook", "X-Gitlab-Token": "test-secret"},
+            json={
+                "object_kind": "push",
+                "event_name": "push",
+                "ref": "refs/heads/main",
+                "checkout_sha": slow_sha,
+                "after": slow_sha,
+                "user_name": "Operator",
+                "user_username": "operator",
+                "user_email": "op@example.com",
+                "project": {
+                    "name": "actions-service",
+                    "path_with_namespace": "platform/actions-service",
+                    "git_ssh_url": f"file://{bare_repo}",
+                },
+            },
+        )
+        assert slow_resp.status_code == 202
+        slow_exec_id = slow_resp.json()["execution_id"]
+
+        # Wait until slow_step is actively running
+        wait_deadline = time.monotonic() + 15.0
+        running_ready = False
+        while time.monotonic() < wait_deadline:
+            d = client.get(f"/api/executions/{slow_exec_id}").json()
+            if d.get("steps") and d["steps"][0].get("status") == "running":
+                running_ready = True
+                break
+            time.sleep(0.1)
+        assert running_ready
+
+        cancel_resp = client.post(
+            f"/api/executions/{slow_exec_id}/steps/1/action",
+            json={"action": "cancel", "csrf_token": csrf_token},
+        )
+        assert cancel_resp.status_code == 200
+
+        cancel_deadline = time.monotonic() + 10.0
+        final_slow = {}
+        while time.monotonic() < cancel_deadline:
+            final_slow = client.get(f"/api/executions/{slow_exec_id}").json()
+            if final_slow["status"] in {"succeeded", "failed"}:
+                break
+            time.sleep(0.1)
+
+        assert final_slow["status"] == "failed"
+        assert final_slow["cleanup_verified"] is True
+        assert final_slow["steps"][0]["status"] == "canceled"
+        assert final_slow["steps"][1]["status"] == "skipped"
+        assert not any(work_base.iterdir())
+
+
+def test_step_actions_rbac_enforced(tmp_path: Path) -> None:
+    """Viewers cannot see or invoke step actions; repository operators can."""
+    import re
+    from app.auth import create_local_user_account
+    from app.models import ExecutionRecord, ExecutionStatus, ManagedRepository
+
+    db_file = tmp_path / "data" / "rbac_steps.db"
+    log_file = tmp_path / "logs" / "rbac_steps.log"
+    cfg_file = tmp_path / "config.yaml"
+    cfg_file.write_text(
+        f"""
+server:
+  host: "127.0.0.1"
+  port: 8000
+  app_title: "RBAC Step Runner"
+webhook:
+  secret_token: "test-secret"
+  allowed_events: ["Push Hook"]
+pipeline:
+  temp_base_dir: "{tmp_path}/work"
+  step_timeout_seconds: 30
+database:
+  engine: "sqlite"
+  sqlite_path: "{db_file}"
+  allowed_dir: "{tmp_path}/data"
+auth:
+  enabled: true
+""",
+        encoding="utf-8",
+    )
+
+    app = create_app(cfg_file)
+    with TestClient(app) as client:
+        repo = app.state.repository
+        create_local_user_account("adminuser", "AdminPass123!", repo, role="admin")
+        create_local_user_account("vieweruser", "ViewerPass123!", repo, role="operator")
+        create_local_user_account("opuser", "OperatorPass123!", repo, role="operator")
+
+        managed = repo.create_managed_repository(
+            ManagedRepository(
+                id="repo-rbac-steps",
+                slug="rbac-steps",
+                name="RBAC Steps Repo",
+                namespace="team/rbac-steps",
+                description="RBAC test",
+                git_url="ssh://git@example.local/team/rbac-steps.git",
+            )
+        )
+        from app.models import RepositoryUserAccess
+
+        repo.upsert_repository_user(
+            RepositoryUserAccess(
+                repository_id=managed.id,
+                username="vieweruser",
+                role="viewer",
+                added_by="adminuser",
+            )
+        )
+        repo.upsert_repository_user(
+            RepositoryUserAccess(
+                repository_id=managed.id,
+                username="opuser",
+                role="operator",
+                added_by="adminuser",
+            )
+        )
+
+        exec_rec = ExecutionRecord(
+            id="exec-rbac-01",
+            status=ExecutionStatus.FAILED,
+            event_name="Push Hook",
+            object_kind="push",
+            project_name="RBAC Steps Repo",
+            project_namespace="team/rbac-steps",
+            git_ssh_url=managed.git_url,
+            branch_name="main",
+            tag_name="",
+            commit_sha="abc123",
+            commit_title="Test",
+            commit_message="Test",
+            triggered_by_name="Tester",
+            triggered_by_username="tester",
+            triggered_by_email="t@example.com",
+            mr_iid=None,
+            mr_title="",
+            mr_source_branch="",
+            mr_target_branch="",
+            changed_files=[],
+            commits=[],
+            variables={},
+            steps=[
+                {
+                    "step_index": 1,
+                    "name": "lint",
+                    "command": "npm run lint",
+                    "stage": "test",
+                    "config_file": ".gitlab-ci.yml",
+                    "job_name": "lint",
+                    "exec_file": ".gitlab-ci.yml",
+                    "exec_cwd": "",
+                    "when": "on_success",
+                    "allow_failure": False,
+                    "exit_code": 1,
+                    "stdout": "",
+                    "stderr": "lint failed",
+                    "duration_ms": 100,
+                    "status": "failed",
+                }
+            ],
+            pipeline_config_source=".gitlab-ci.yml",
+            temp_workspace_path="",
+            cleanup_verified=True,
+            clone_duration_ms=50,
+            total_duration_ms=150,
+            error_message="Step 'lint' failed with exit code 1.",
+            raw_payload={},
+            created_at=ExecutionRecord.utc_now_iso(),
+            finished_at=ExecutionRecord.utc_now_iso(),
+            repository_id=managed.id,
+        )
+        repo.create_execution(exec_rec)
+
+        # Log in as viewer -> detail page loads, canOperateSteps is false, API action returns 403
+        login_csrf_v = re.search(r'name="csrf_token"\s+value="([^"]+)"', client.get("/login").text).group(1)
+        login_v = client.post(
+            "/login",
+            data={"username": "vieweruser", "password": "ViewerPass123!", "csrf_token": login_csrf_v},
+            follow_redirects=False,
+        )
+        assert login_v.status_code == 303
+        viewer_html = client.get(f"/executions/{exec_rec.id}").text
+        assert "const canOperateSteps = false;" in viewer_html
+        csrf_v = re.search(r'name="csrf_token"\s+value="([^"]+)"', viewer_html).group(1)
+        forbidden = client.post(
+            f"/api/executions/{exec_rec.id}/steps/1/action",
+            json={"action": "set_ok", "csrf_token": csrf_v},
+        )
+        assert forbidden.status_code == 403
+
+        # Sign out viewer and log in as operator -> canOperateSteps is true, Set to OK succeeds
+        client.post("/logout", data={"csrf_token": csrf_v}, follow_redirects=False)
+        login_csrf_op = re.search(r'name="csrf_token"\s+value="([^"]+)"', client.get("/login").text).group(1)
+        login_op = client.post(
+            "/login",
+            data={"username": "opuser", "password": "OperatorPass123!", "csrf_token": login_csrf_op},
+            follow_redirects=False,
+        )
+        assert login_op.status_code == 303
+        op_html = client.get(f"/executions/{exec_rec.id}").text
+        assert "const canOperateSteps = true;" in op_html
+        csrf_op = re.search(r'name="csrf_token"\s+value="([^"]+)"', op_html).group(1)
+        allowed = client.post(
+            f"/api/executions/{exec_rec.id}/steps/1/action",
+            json={"action": "set_ok", "csrf_token": csrf_op},
+        )
+        assert allowed.status_code == 200
+        assert allowed.json()["execution_status"] == "succeeded"
+        assert allowed.json()["step"]["status"] == "succeeded"
+
+
 
 
 

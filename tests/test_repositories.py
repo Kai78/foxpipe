@@ -234,6 +234,9 @@ def test_repository_file_browser_api_and_security(tmp_path: Path) -> None:
         assert "Alpha Service" in ws_resp.text
         assert "repo_file_browser.js" in ws_resp.text
         assert ".gitlab-ci.yml" in ws_resp.text
+        assert "Files &amp; Directories" not in ws_resp.text
+        assert "Files & Directories" not in ws_resp.text
+        assert "lg:grid-cols-12" in ws_resp.text
 
 
 def test_per_repo_webhooks_config_overrides_and_user_rbac(tmp_path: Path) -> None:
@@ -354,6 +357,8 @@ def test_per_repo_webhooks_config_overrides_and_user_rbac(tmp_path: Path) -> Non
         assert "100.0%" in stats_alpha.text
         wh_alpha = client.get(f"/repositories/{alpha_id}?tab=webhooks")
         assert wh_alpha.status_code == 200
+        assert 'id="repo_allowed_events_select"' in wh_alpha.text
+        assert 'id="repo_allowed_events_input"' in wh_alpha.text
         deliveries_section = wh_alpha.text.split("Repository Deliveries", 1)[1].split("</main>", 1)[0]
         assert alpha_exec_id in deliveries_section
         assert beta_exec_id not in deliveries_section
@@ -751,11 +756,21 @@ def test_default_repository_selection_and_fallbacks(tmp_path: Path) -> None:
         assert by_id[beta_id]["is_default"] is True
         assert by_id[alpha_id]["is_default"] is False
 
-        # /repositories file explorer initializes on Beta
+        # /repositories shows high-level clickable repository cards without embedded File & Directory Explorer or per-card tabs
         repos_html = client.get("/repositories").text
-        assert f'id="directory-repo-browser"' in repos_html
-        assert f'data-repo-id="{beta_id}"' in repos_html
+        assert 'id="directory-repo-browser"' not in repos_html
+        assert 'data-repo-file-browser' not in repos_html
+        assert "Open Details" in repos_html
+        assert f'data-repo-card="{beta_id}"' in repos_html
+        assert f'data-repo-card="{alpha_id}"' in repos_html
+        assert f'href="/repositories/{beta_id}?tab=files"' in repos_html
+        assert f'href="/repositories/{alpha_id}?tab=files"' in repos_html
         assert "Beta Default (beta-def)" in repos_html
+
+        # Clicking into repository details shows File & Directory Explorer and Set/Unset Default
+        beta_detail_html = client.get(f"/repositories/{beta_id}?tab=files").text
+        assert "File &amp; Directory Explorer" in beta_detail_html
+        assert "Unset Default Repository" in beta_detail_html
 
         # Dashboard simulator modal pre-selects Beta
         dash_html = client.get("/").text
@@ -809,8 +824,10 @@ def test_default_repository_selection_and_fallbacks(tmp_path: Path) -> None:
         assert by_id2[alpha_id]["is_default"] is True
         assert by_id2[beta_id]["is_default"] is False
 
-        # Verify file explorer switched default to Alpha
-        assert f'data-repo-id="{alpha_id}"' in client.get("/repositories").text
+        # Verify default indicator switched to Alpha card on /repositories
+        repos_after_alpha = client.get("/repositories").text
+        assert re.search(rf'data-repo-card="{re.escape(alpha_id)}"[^>]*data-repo-default="1"', repos_after_alpha)
+        assert re.search(rf'data-repo-card="{re.escape(beta_id)}"[^>]*data-repo-default="0"', repos_after_alpha)
 
         # Unscoped webhook now targets Alpha
         wh_alpha_fb = client.post(
@@ -917,5 +934,243 @@ def test_default_repository_selection_and_fallbacks(tmp_path: Path) -> None:
             data={"csrf_token": bob_csrf, "action": "set"},
             follow_redirects=False,
         ).status_code == 403
+
+
+def test_repositories_overview_horizontal_grid_and_cta(tmp_path: Path) -> None:
+    cfg_file = _write_test_config(tmp_path)
+    bare_1, _ = _create_bare_repo(tmp_path, "grid-one", "one")
+    bare_2, _ = _create_bare_repo(tmp_path, "grid-two", "two")
+    bare_3, _ = _create_bare_repo(tmp_path, "grid-three", "three")
+
+    app = create_app(cfg_file)
+    with TestClient(app) as client:
+        _claim_admin(client)
+        csrf = _extract_csrf(client.get("/repositories").text)
+
+        # 1 repository -> full horizontal single-column layout (no md:grid-cols-2 / xl:grid-cols-3)
+        client.post(
+            "/repositories",
+            data={"csrf_token": csrf, "name": "Grid One", "slug": "grid-one", "git_url": f"file://{bare_1}"},
+            follow_redirects=False,
+        )
+        html_1 = client.get("/repositories").text
+        assert "grid-cols-1  gap-4" in html_1 or 'class="grid grid-cols-1  gap-4"' in html_1
+        assert "md:grid-cols-2" not in html_1
+        assert "xl:grid-cols-3" not in html_1
+        assert "Files, Stats, Webhooks, Users &amp; Config" not in html_1
+        assert "Open Details" in html_1
+
+        # 2 repositories -> still full horizontal single-column (only densify > 2)
+        client.post(
+            "/repositories",
+            data={"csrf_token": csrf, "name": "Grid Two", "slug": "grid-two", "git_url": f"file://{bare_2}"},
+            follow_redirects=False,
+        )
+        html_2 = client.get("/repositories").text
+        assert "md:grid-cols-2" not in html_2
+        assert "xl:grid-cols-3" not in html_2
+
+        # 3 repositories -> densify to max 2 columns per row (md:grid-cols-2, never xl:grid-cols-3)
+        client.post(
+            "/repositories",
+            data={"csrf_token": csrf, "name": "Grid Three", "slug": "grid-three", "git_url": f"file://{bare_3}"},
+            follow_redirects=False,
+        )
+        html_3 = client.get("/repositories").text
+        assert "grid-cols-1 md:grid-cols-2 gap-4" in html_3
+        assert "xl:grid-cols-3" not in html_3
+
+
+def test_pipeline_secrets_and_custom_variables_crud_rbac_and_encryption(tmp_path: Path) -> None:
+    import sqlite3
+
+    cfg_file = _write_test_config(tmp_path)
+    bare_repo, _ = _create_bare_repo(tmp_path, "vars-service", "vars-ok")
+
+    app = create_app(cfg_file)
+    with TestClient(app) as client:
+        _claim_admin(client)
+
+        repos_csrf = _extract_csrf(client.get("/repositories").text)
+        create_resp = client.post(
+            "/repositories",
+            data={
+                "csrf_token": repos_csrf,
+                "name": "Vars Service",
+                "slug": "vars-service",
+                "namespace": "team/vars-service",
+                "git_url": f"file://{bare_repo}",
+                "default_branch": "main",
+            },
+            follow_redirects=False,
+        )
+        repo_id = create_resp.headers["location"].split("/repositories/", 1)[1].split("?", 1)[0]
+
+        # Global secret & global custom variables
+        cfg_csrf = _extract_csrf(client.get("/config?section=variables").text)
+        r_gs = client.post(
+            "/config/variables/save",
+            data={
+                "csrf_token": cfg_csrf,
+                "var_type": "secret",
+                "name": "GLOBAL_API_TOKEN",
+                "value": "super-secret-global-99",
+                "description": "Shared API token",
+            },
+            follow_redirects=False,
+        )
+        assert r_gs.status_code == 303
+        assert "notice=" in r_gs.headers["location"]
+
+        r_gc1 = client.post(
+            "/config/variables/save",
+            data={
+                "csrf_token": cfg_csrf,
+                "var_type": "custom",
+                "name": "DEPLOY_REGION",
+                "value": "eu-west-1",
+                "description": "Default region",
+            },
+            follow_redirects=False,
+        )
+        assert r_gc1.status_code == 303
+
+        # Reject dangerous env names and short secrets
+        bad_env = client.post(
+            "/config/variables/save",
+            data={"csrf_token": cfg_csrf, "var_type": "custom", "name": "LD_PRELOAD", "value": "/tmp/evil.so"},
+            follow_redirects=False,
+        )
+        assert bad_env.status_code == 303
+        assert "error=" in bad_env.headers["location"]
+
+        bad_short = client.post(
+            "/config/variables/save",
+            data={"csrf_token": cfg_csrf, "var_type": "secret", "name": "SHORT_SECRET", "value": "abc"},
+            follow_redirects=False,
+        )
+        assert bad_short.status_code == 303
+        assert "error=" in bad_short.headers["location"]
+
+        # Repository secret & repository custom override
+        repo_csrf = _extract_csrf(client.get(f"/repositories/{repo_id}?tab=variables").text)
+        r_rs = client.post(
+            f"/repositories/{repo_id}/variables/save",
+            data={
+                "csrf_token": repo_csrf,
+                "var_type": "secret",
+                "name": "REPO_DB_PASS",
+                "value": "repo-db-pass-77",
+                "description": "DB password",
+            },
+            follow_redirects=False,
+        )
+        assert r_rs.status_code == 303
+        assert "notice=" in r_rs.headers["location"]
+
+        r_rc = client.post(
+            f"/repositories/{repo_id}/variables/save",
+            data={
+                "csrf_token": repo_csrf,
+                "var_type": "custom",
+                "name": "DEPLOY_REGION",
+                "value": "us-east-2",
+                "description": "Repo override region",
+            },
+            follow_redirects=False,
+        )
+        assert r_rc.status_code == 303
+
+        # Verify raw DB encrypts secrets and never stores plaintext secret values
+        db_path = tmp_path / "data" / "audit.db"
+        with sqlite3.connect(db_path) as conn:
+            rows = conn.execute("SELECT repository_id, name, value, is_secret FROM pipeline_variables").fetchall()
+        row_map = {(r[0], r[1]): (r[2], bool(r[3])) for r in rows}
+        assert row_map[("", "GLOBAL_API_TOKEN")][1] is True
+        assert row_map[("", "GLOBAL_API_TOKEN")][0].startswith("enc:v1:")
+        assert "super-secret-global-99" not in row_map[("", "GLOBAL_API_TOKEN")][0]
+        assert row_map[(repo_id, "REPO_DB_PASS")][1] is True
+        assert row_map[(repo_id, "REPO_DB_PASS")][0].startswith("enc:v1:")
+        assert "repo-db-pass-77" not in row_map[(repo_id, "REPO_DB_PASS")][0]
+        assert row_map[(repo_id, "DEPLOY_REGION")] == ("us-east-2", False)
+
+        # Verify UI never exposes plaintext secret values and shows override status
+        cfg_html = client.get("/config?section=variables").text
+        assert "GLOBAL_API_TOKEN" in cfg_html
+        assert "super-secret-global-99" not in cfg_html
+        assert "eu-west-1" in cfg_html
+
+        repo_vars_html = client.get(f"/repositories/{repo_id}?tab=variables").text
+        assert "REPO_DB_PASS" in repo_vars_html
+        assert "repo-db-pass-77" not in repo_vars_html
+        assert "super-secret-global-99" not in repo_vars_html
+        assert "us-east-2" in repo_vars_html
+        assert "Overridden by repository" in repo_vars_html
+
+        # RBAC: assign maintainer and operator; verify operator gets 403 on repo & global mutations, maintainer succeeds on repo
+        users_csrf = _extract_csrf(client.get(f"/repositories/{repo_id}?tab=users").text)
+        client.post(
+            f"/repositories/{repo_id}/users/assign",
+            data={
+                "csrf_token": users_csrf,
+                "mode": "create",
+                "new_username": "opuser",
+                "new_password": "op-password-123",
+                "repo_role": "operator",
+            },
+            follow_redirects=False,
+        )
+        client.post(
+            f"/repositories/{repo_id}/users/assign",
+            data={
+                "csrf_token": users_csrf,
+                "mode": "create",
+                "new_username": "maintuser",
+                "new_password": "maint-password-123",
+                "repo_role": "maintainer",
+            },
+            follow_redirects=False,
+        )
+
+        # Login as operator
+        client.post("/logout", data={"csrf_token": _extract_csrf(client.get("/").text)}, follow_redirects=False)
+        client.post(
+            "/login",
+            data={"username": "opuser", "password": "op-password-123", "csrf_token": _extract_csrf(client.get("/login").text)},
+            follow_redirects=False,
+        )
+        op_csrf = _extract_csrf(client.get(f"/repositories/{repo_id}?tab=variables").text)
+        assert client.post(
+            f"/repositories/{repo_id}/variables/save",
+            data={"csrf_token": op_csrf, "var_type": "custom", "name": "HACK_VAR", "value": "1"},
+            follow_redirects=False,
+        ).status_code == 403
+        assert client.post(
+            "/config/variables/save",
+            data={"csrf_token": op_csrf, "var_type": "custom", "name": "HACK_GLOBAL", "value": "1"},
+            follow_redirects=False,
+        ).status_code == 403
+
+        # Login as maintainer -> allowed on repo, blocked on global
+        client.post("/logout", data={"csrf_token": _extract_csrf(client.get("/").text)}, follow_redirects=False)
+        client.post(
+            "/login",
+            data={"username": "maintuser", "password": "maint-password-123", "csrf_token": _extract_csrf(client.get("/login").text)},
+            follow_redirects=False,
+        )
+        maint_csrf = _extract_csrf(client.get(f"/repositories/{repo_id}?tab=variables").text)
+        ok_maint = client.post(
+            f"/repositories/{repo_id}/variables/save",
+            data={"csrf_token": maint_csrf, "var_type": "custom", "name": "BUILD_PROFILE", "value": "release"},
+            follow_redirects=False,
+        )
+        assert ok_maint.status_code == 303
+        assert "notice=" in ok_maint.headers["location"]
+        assert client.post(
+            "/config/variables/delete",
+            data={"csrf_token": maint_csrf, "name": "GLOBAL_API_TOKEN"},
+            follow_redirects=False,
+        ).status_code == 403
+
 
 

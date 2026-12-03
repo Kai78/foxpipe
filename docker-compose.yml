@@ -1,0 +1,31 @@
+services:
+  foxpipe:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: foxpipe:latest
+    container_name: foxpipe
+    restart: unless-stopped
+    ports:
+      - "${FOXPIPE_PORT:-8090}:8090"
+    environment:
+      PYTHON_HOST: "0.0.0.0"
+      PYTHON_PORT: "8090"
+      RUNNER_CONFIG_PATH: "/app/config/config.yaml"
+      FORWARDED_ALLOW_IPS: "${FORWARDED_ALLOW_IPS:-*}"
+      SESSION_SECRET_KEY: "${SESSION_SECRET_KEY:-}"
+      GITLAB_WEBHOOK_SECRET: "${GITLAB_WEBHOOK_SECRET:-}"
+      LDAP_BIND_PASSWORD: "${LDAP_BIND_PASSWORD:-}"
+      RUNNER_DB_PASSWORD: "${RUNNER_DB_PASSWORD:-}"
+    volumes:
+      - ./config:/app/config
+      - ./data:/app/data
+      - ./logs:/app/logs
+      - ./keys:/app/keys
+      - ./branding:/app/app/static/branding
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:8090/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 15s

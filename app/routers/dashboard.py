@@ -60,8 +60,16 @@ from app.database import (
 )
 from app.git_service import generate_ssh_keypair, get_ssh_key_status
 from app.logging_config import configure_logging, get_logger, read_recent_log_lines
+from app.pipeline_runner import (
+    build_gitlab_ci_local_command,
+    format_cli_command,
+    get_gitlab_ci_local_status,
+    resolve_gitlab_ci_local_bin,
+    validate_gitlab_ci_local_bin,
+)
 from app.routers.webhook import rerun_execution_by_id
 from app.stats import compute_pipeline_statistics
+from app.variables_service import save_pipeline_variable, serialize_variables_for_ui
 
 TEMPLATES_DIR = Path(__file__).resolve().parent.parent / "templates"
 BRANDING_UPLOAD_DIR = Path(__file__).resolve().parent.parent / "static" / "branding"
@@ -528,6 +536,52 @@ async def execution_detail(request: Request, execution_id: str) -> Response:
     sorted_variables = sorted(record.variables.items(), key=lambda item: item[0])
     db_info = repository.get_database_info()
 
+    snapshot = record.config_snapshot if isinstance(record.config_snapshot, dict) else {}
+    raw_pipeline_commands = snapshot.get("pipeline_commands")
+    pipeline_commands: list[dict[str, object]] = []
+    if isinstance(raw_pipeline_commands, list) and raw_pipeline_commands:
+        for item in raw_pipeline_commands:
+            if not isinstance(item, dict):
+                continue
+            formatted = str(item.get("formatted") or item.get("one_line") or "").strip()
+            if not formatted and isinstance(item.get("cmd"), list):
+                formatted = format_cli_command(item["cmd"], exec_cwd_rel=str(item.get("cwd") or ""))
+            if formatted:
+                pipeline_commands.append(
+                    {
+                        "config_file": str(item.get("config_file") or ".gitlab-ci.yml"),
+                        "cwd": str(item.get("cwd") or "."),
+                        "formatted": formatted,
+                        "one_line": str(item.get("one_line") or formatted),
+                        "synthesized": False,
+                    }
+                )
+    elif record.pipeline_config_source or record.steps:
+        gcl_bin = resolve_gitlab_ci_local_bin(config)
+        cfg_file = (
+            record.pipeline_config_source.split(",")[0].strip()
+            if record.pipeline_config_source
+            else config.pipeline.repo_config_filename
+        )
+        merged_vars = dict(record.variables or {})
+        merged_vars.setdefault("CI_CONFIG_PATH", cfg_file)
+        fallback_cmd = build_gitlab_ci_local_command(
+            gcl_bin=gcl_bin,
+            exec_file=cfg_file,
+            config=config,
+            merged_vars=merged_vars,
+        )
+        formatted_fallback = format_cli_command(fallback_cmd)
+        pipeline_commands.append(
+            {
+                "config_file": cfg_file,
+                "cwd": ".",
+                "formatted": formatted_fallback,
+                "one_line": formatted_fallback.replace(" \\\n  ", " "),
+                "synthesized": True,
+            }
+        )
+
     crumbs = [{"label": config.branding.brand_name, "href": "/"}]
     if execution_repo is not None:
         crumbs.append({"label": "Repositories", "href": "/repositories"})
@@ -535,6 +589,12 @@ async def execution_detail(request: Request, execution_id: str) -> Response:
     else:
         crumbs.append({"label": "Executions", "href": "/"})
     crumbs.append({"label": record.id, "href": f"/executions/{record.id}"})
+
+    can_operate_steps = (
+        has_repository_role(auth_check, record.repository_id, "operator", config, repository)
+        if record.repository_id
+        else is_global_admin(auth_check, config, repository)
+    )
 
     return templates.TemplateResponse(
         request,
@@ -553,6 +613,8 @@ async def execution_detail(request: Request, execution_id: str) -> Response:
             "newer_execution_id": newer_execution_id,
             "older_execution_id": older_execution_id,
             "sorted_variables": sorted_variables,
+            "pipeline_commands": pipeline_commands,
+            "can_operate_steps": can_operate_steps,
             "db_info": db_info,
             **_get_shell_activity_context(request, auth_check),
         },
@@ -710,6 +772,7 @@ VALID_CONFIG_SECTIONS = {
     "webhook",
     "ssh",
     "pipeline",
+    "variables",
     "storage",
     "yaml",
     "all",
@@ -765,6 +828,10 @@ async def configuration_view(
         f"{item.name} :: {item.command}" for item in config.pipeline.default_scripts
     )
 
+    global_vars = repository.list_pipeline_variables("")
+    global_secrets, global_custom_vars = serialize_variables_for_ui(global_vars)
+    global_admin = is_global_admin(auth_check, config, repository)
+
     active_sec = _safe_section(section)
     section_labels = {
         "branding": "General & Branding",
@@ -772,6 +839,7 @@ async def configuration_view(
         "webhook": "Webhook & Events",
         "ssh": "SSH Keys & Cloning",
         "pipeline": "Workspace & Workers",
+        "variables": "Secrets & Variables",
         "storage": "Database & Logs",
         "yaml": "YAML Inspector",
         "all": "All Sections",
@@ -793,6 +861,7 @@ async def configuration_view(
             "app_title": config.server.app_title,
             "branding": config.branding,
             "auth_enabled": config.auth.enabled,
+            "is_global_admin": global_admin,
             "config": config,
             "db_info": db_info,
             "db_driver_status": {
@@ -804,6 +873,8 @@ async def configuration_view(
             "ssh_status": ssh_status,
             "local_users": local_users,
             "user_repo_map": user_repo_map,
+            "global_secrets": global_secrets,
+            "global_custom_vars": global_custom_vars,
             "active_section": active_sec,
             "listener_mode": listener_mode_from_flags(
                 config.webhook.listen_webhooks, config.webhook.listen_local_hooks
@@ -812,11 +883,72 @@ async def configuration_view(
                 config.webhook.listen_webhooks, config.webhook.listen_local_hooks
             ),
             "default_scripts_text": default_scripts_text,
+            "gitlab_ci_local_status": get_gitlab_ci_local_status(config),
             "config_yaml_text": get_redacted_yaml_preview(config),
             "notice": notice,
             "error": error,
             **_get_shell_activity_context(request, auth_check),
         },
+    )
+
+
+@router.post("/config/variables/save")
+async def save_global_pipeline_variable(
+    request: Request,
+    csrf_token: str = Form(...),
+    name: str = Form(...),
+    value: str = Form(""),
+    var_type: str = Form("custom"),
+    description: str = Form(""),
+) -> RedirectResponse:
+    """Create or update a global pipeline secret or custom variable (admin only)."""
+    user = _require_global_admin_post(request, csrf_token)
+    repository = request.app.state.repository
+    is_secret = var_type.strip().lower() == "secret"
+
+    try:
+        saved = save_pipeline_variable(
+            repository,
+            repository_id="",
+            name=name,
+            value=value,
+            is_secret=is_secret,
+            description=description,
+            updated_by=user.username,
+        )
+        kind_label = "secret" if saved.is_secret else "custom variable"
+        get_logger().info("Global pipeline %s '%s' saved by '%s'.", kind_label, saved.name, user.username)
+        return RedirectResponse(
+            url="/config?section=variables&notice=" + quote_plus(f"Saved global {kind_label} '{saved.name}'."),
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    except ValueError as exc:
+        return RedirectResponse(
+            url="/config?section=variables&error=" + quote_plus(str(exc)),
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+
+
+@router.post("/config/variables/delete")
+async def delete_global_pipeline_variable(
+    request: Request,
+    csrf_token: str = Form(...),
+    name: str = Form(...),
+) -> RedirectResponse:
+    """Delete a global pipeline secret or custom variable (admin only)."""
+    user = _require_global_admin_post(request, csrf_token)
+    repository = request.app.state.repository
+    clean_name = name.strip()
+    removed = repository.delete_pipeline_variable("", clean_name)
+    if not removed:
+        return RedirectResponse(
+            url="/config?section=variables&error=" + quote_plus(f"Global variable '{clean_name}' was not found."),
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    get_logger().info("Global pipeline variable '%s' deleted by '%s'.", clean_name, user.username)
+    return RedirectResponse(
+        url="/config?section=variables&notice=" + quote_plus(f"Removed global variable '{clean_name}'."),
+        status_code=status.HTTP_303_SEE_OTHER,
     )
 
 
@@ -1189,8 +1321,10 @@ async def save_general_configuration(
             if has_pipeline_form
             else config.pipeline.only_changed_directories
         )
+        clean_gcl_bin = validate_gitlab_ci_local_bin(gitlab_ci_local_bin)
+
         config.pipeline.subdir_cwd_mode = clean_cwd_mode
-        config.pipeline.gitlab_ci_local_bin = gitlab_ci_local_bin.strip()
+        config.pipeline.gitlab_ci_local_bin = clean_gcl_bin
         config.pipeline.step_timeout_seconds = max(10, min(7200, int(step_timeout_seconds)))
         config.pipeline.max_background_workers = max(1, min(32, int(max_background_workers)))
         config.pipeline.secure_cleanup = secure_cleanup == "on"

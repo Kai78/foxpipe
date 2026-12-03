@@ -5,6 +5,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import shlex
 import shutil
 import subprocess
 import threading
@@ -18,6 +19,7 @@ import yaml
 from app.config import PROJECT_ROOT, AppConfig
 from app.logging_config import get_logger
 from app.models import PipelineStepResult
+from app.variables_service import mask_command_args, mask_secrets_in_text
 
 FOXPIPE_GENERATED_CI_PREFIX = ".gitlab-ci-local.foxpipe"
 _SKIP_SCAN_DIRS = {
@@ -116,6 +118,46 @@ def resolve_gitlab_ci_local_bin(config: AppConfig) -> str:
     raise FileNotFoundError(
         "gitlab-ci-local CLI was not found in node_modules/.bin or PATH. Install gitlab-ci-local or set pipeline.gitlab_ci_local_bin."
     )
+
+
+def validate_gitlab_ci_local_bin(raw_bin: str) -> str:
+    """Validate an optional custom path or command name for gitlab-ci-local."""
+    cleaned = (raw_bin or "").strip()
+    if not cleaned:
+        return ""
+    candidate = Path(cleaned)
+    if not candidate.is_absolute():
+        candidate = (PROJECT_ROOT / candidate).resolve()
+    if candidate.is_file() and os.access(candidate, os.X_OK):
+        return cleaned
+    found = shutil.which(cleaned)
+    if found:
+        return cleaned
+    raise ValueError(
+        f"Configured gitlab-ci-local path was not found or is not executable: {cleaned}"
+    )
+
+
+def get_gitlab_ci_local_status(config: AppConfig) -> dict[str, Any]:
+    """Return configured mode, resolved path, and availability status for gitlab-ci-local."""
+    configured = (config.pipeline.gitlab_ci_local_bin or "").strip()
+    try:
+        resolved = resolve_gitlab_ci_local_bin(config)
+        return {
+            "configured_path": configured,
+            "resolved_path": resolved,
+            "found": True,
+            "mode": "custom" if configured else "auto",
+            "error": "",
+        }
+    except FileNotFoundError as exc:
+        return {
+            "configured_path": configured,
+            "resolved_path": "",
+            "found": False,
+            "mode": "custom" if configured else "auto",
+            "error": str(exc),
+        }
 
 
 def _ensure_rsync_shim() -> Path:
@@ -442,6 +484,7 @@ def _parse_with_gitlab_ci_local(
     gitlab_env: dict[str, str] | None = None,
     raw_yaml_dict: dict[str, Any] | None = None,
     command_overrides: dict[str, str] | None = None,
+    secret_values: list[str] | None = None,
 ) -> list[PipelineStepSpec]:
     """Invoke `gitlab-ci-local --list-json` to resolve stages, rules, extends, and jobs."""
     gcl_bin = resolve_gitlab_ci_local_bin(config)
@@ -471,7 +514,7 @@ def _parse_with_gitlab_ci_local(
         timeout=max(15, min(120, config.pipeline.step_timeout_seconds)),
     )
     if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout or "").strip()
+        detail = mask_secrets_in_text((proc.stderr or proc.stdout or "").strip(), secret_values)
         raise RuntimeError(
             f"gitlab-ci-local failed to parse '{display_config_file}' (exit {proc.returncode}): {detail}"
         )
@@ -482,7 +525,7 @@ def _parse_with_gitlab_ci_local(
         if not isinstance(job, dict):
             continue
         when_val = str(job.get("when") or "on_success").strip().lower()
-        if when_val in {"never", "manual"}:
+        if when_val == "never":
             continue
         job_name = str(job.get("name") or "").strip()
         if not job_name:
@@ -515,6 +558,7 @@ def load_repository_pipeline_steps(
     config: AppConfig,
     gitlab_env: dict[str, str] | None = None,
     changed_files: list[str] | None = None,
+    secret_values: list[str] | None = None,
 ) -> tuple[list[PipelineStepSpec], str]:
     """Discover and parse one or more repository CI configs via gitlab-ci-local (with default_scripts fallback)."""
     workspace_resolved = workspace_dir.resolve()
@@ -583,6 +627,7 @@ def load_repository_pipeline_steps(
                     config=config,
                     gitlab_env=gitlab_env,
                     command_overrides=overrides,
+                    secret_values=secret_values,
                 )
             elif isinstance(raw_data, dict):
                 parsed_steps = _parse_with_gitlab_ci_local(
@@ -593,6 +638,7 @@ def load_repository_pipeline_steps(
                     config=config,
                     gitlab_env=gitlab_env,
                     raw_yaml_dict=raw_data,
+                    secret_values=secret_values,
                 )
             else:
                 parsed_steps = []
@@ -630,6 +676,7 @@ def load_repository_pipeline_steps(
         config=config,
         gitlab_env=gitlab_env,
         command_overrides=overrides,
+        secret_values=secret_values,
     )
     return parsed_fallback, "config.yaml (default_scripts)"
 
@@ -647,6 +694,87 @@ def _is_noisy_git_fallback_line(line: str) -> bool:
     return False
 
 
+def build_gitlab_ci_local_command(
+    gcl_bin: str,
+    exec_file: str,
+    config: AppConfig,
+    merged_vars: dict[str, str],
+    state_dir: str = "",
+    only_job_name: str = "",
+    manual_job_names: list[str] | None = None,
+) -> list[str]:
+    """Build the exact gitlab-ci-local CLI argument vector used to run a pipeline or single job."""
+    cmd = [
+        gcl_bin,
+        "--file",
+        exec_file,
+        "--no-color",
+        *_build_executor_args(config),
+        *_build_variable_args(merged_vars),
+    ]
+    if state_dir:
+        cmd.append(f"--state-dir={state_dir}")
+    for manual_job in (manual_job_names or []):
+        cleaned_manual = str(manual_job or "").strip()
+        if cleaned_manual:
+            cmd.extend(["--manual", cleaned_manual])
+    if only_job_name.strip():
+        cmd.append(only_job_name.strip())
+    return cmd
+
+
+def format_cli_command(cmd: list[str], exec_cwd_rel: str = "") -> str:
+    """Format a command vector into a multi-line, copy-ready shell command."""
+    if not cmd:
+        return ""
+
+    lines: list[str] = []
+    if exec_cwd_rel and exec_cwd_rel != ".":
+        lines.append(f"cd {shlex.quote(exec_cwd_rel)} &&")
+
+    tokens = [shlex.quote(str(part)) for part in cmd]
+    head = tokens[0]
+    i = 1
+    current_tokens = [head]
+    while i < len(tokens):
+        tok = tokens[i]
+        raw_tok = str(cmd[i])
+        # Group pair flags (--file <arg>, --variable <K=V>) cleanly on readable lines
+        if raw_tok in {"--file", "--variable"} and i + 1 < len(tokens):
+            pair = f"{tok} {tokens[i + 1]}"
+            if raw_tok == "--variable":
+                lines.append(" ".join(current_tokens))
+                current_tokens = [f"  {pair}"]
+            else:
+                current_tokens.append(pair)
+            i += 2
+            continue
+
+        if raw_tok.startswith("--state-dir="):
+            lines.append(" ".join(current_tokens))
+            current_tokens = [f"  {tok}"]
+        else:
+            current_tokens.append(tok)
+        i += 1
+
+    if current_tokens:
+        lines.append(" ".join(current_tokens))
+
+    if len(lines) == 1:
+        return lines[0]
+
+    formatted_lines: list[str] = []
+    for idx, line in enumerate(lines):
+        if idx < len(lines) - 1:
+            if line.endswith("&&"):
+                formatted_lines.append(f"{line} \\")
+            else:
+                formatted_lines.append(f"{line} \\")
+        else:
+            formatted_lines.append(line)
+    return "\n".join(formatted_lines)
+
+
 def execute_pipeline_steps(
     workspace_dir: Path,
     steps: list[PipelineStepSpec],
@@ -656,6 +784,12 @@ def execute_pipeline_steps(
     on_output: Callable[[str, str], None] | None = None,
     on_step_complete: Callable[[list[PipelineStepResult]], None] | None = None,
     on_step_start: Callable[[int, PipelineStepSpec], None] | None = None,
+    on_command: Callable[[dict[str, Any]], None] | None = None,
+    secret_keys: set[str] | None = None,
+    secret_values: list[str] | None = None,
+    cancel_event: threading.Event | None = None,
+    only_job_name: str = "",
+    manual_job_names: list[str] | None = None,
 ) -> tuple[list[PipelineStepResult], bool, str]:
     """Execute one or more gitlab-ci-local pipelines sequentially with unified live log streaming."""
     logger = get_logger()
@@ -689,11 +823,31 @@ def execute_pipeline_steps(
     all_results: list[PipelineStepResult] = []
     multi_group = len(groups) > 1
     total_steps = len(steps)
+    manual_set = {str(m).strip() for m in (manual_job_names or []) if str(m).strip()}
 
     for group_idx, (exec_file, display_file, exec_cwd_rel, group_items) in enumerate(groups):
+        if cancel_event is not None and cancel_event.is_set():
+            return all_results, False, "Pipeline execution canceled."
+
+        if not only_job_name:
+            runnable_items = [
+                (idx, spec)
+                for idx, spec in group_items
+                if spec.when != "manual" or (spec.job_name or spec.name) in manual_set
+            ]
+            if not runnable_items:
+                if on_output is not None:
+                    on_output(
+                        "system",
+                        f"Skipping automatic execution for '{display_file}' ({len(group_items)} manual confirmation job(s)).",
+                    )
+                continue
+        else:
+            runnable_items = group_items
+
         run_cwd = (workspace_dir / exec_cwd_rel).resolve() if exec_cwd_rel else workspace_dir
         if not (run_cwd / exec_file).is_file():
-            group_specs = [spec for _, spec in group_items]
+            group_specs = [spec for _, spec in runnable_items]
             exec_file = _write_generated_gitlab_ci_yaml(
                 run_cwd,
                 group_specs,
@@ -703,7 +857,7 @@ def execute_pipeline_steps(
         if multi_group and on_output is not None:
             on_output(
                 "system",
-                f"--- Executing CI definition '{display_file}' ({group_idx + 1}/{len(groups)}, {len(group_items)} job(s)) ---",
+                f"--- Executing CI definition '{display_file}' ({group_idx + 1}/{len(groups)}, {len(runnable_items)} job(s)) ---",
             )
 
         extra_vars = {"CI_CONFIG_PATH": display_file}
@@ -715,17 +869,28 @@ def execute_pipeline_steps(
         merged_vars.update(extra_vars)
         exec_env = _build_exec_env(run_cwd, gitlab_env, extra_vars)
 
-        cmd = [
-            gcl_bin,
-            "--file",
-            exec_file,
-            "--no-color",
-            *_build_executor_args(config),
-            *_build_variable_args(merged_vars),
-        ]
-        # Isolate state directories when running multiple CI files at repo root so artifacts/builds never collide
-        if multi_group and not exec_cwd_rel:
-            cmd.append(f"--state-dir=.gitlab-ci-local/run_{group_idx}")
+        state_dir_arg = f".gitlab-ci-local/run_{group_idx}" if (multi_group and not exec_cwd_rel) else ""
+        cmd = build_gitlab_ci_local_command(
+            gcl_bin=gcl_bin,
+            exec_file=exec_file,
+            config=config,
+            merged_vars=merged_vars,
+            state_dir=state_dir_arg,
+            only_job_name=only_job_name,
+            manual_job_names=manual_job_names,
+        )
+        if on_command is not None:
+            masked_cmd = mask_command_args(cmd, secret_keys=secret_keys, secret_values=secret_values)
+            on_command(
+                {
+                    "config_file": display_file,
+                    "exec_file": exec_file,
+                    "cwd": exec_cwd_rel or ".",
+                    "cmd": masked_cmd,
+                    "one_line": " ".join(shlex.quote(str(part)) for part in masked_cmd),
+                    "formatted": format_cli_command(masked_cmd, exec_cwd_rel=exec_cwd_rel),
+                }
+            )
 
         logger.info(
             "[%s] Starting gitlab-ci-local (%s, cwd=%s, executor=%s, shell_isolation=%s, jobs=%d)",
@@ -734,14 +899,14 @@ def execute_pipeline_steps(
             exec_cwd_rel or ".",
             config.pipeline.executor,
             config.pipeline.shell_isolation,
-            len(group_items),
+            len(runnable_items),
         )
 
         group_results, group_ok, group_err = _execute_single_gcl_group(
             run_cwd=run_cwd,
             cmd=cmd,
             exec_env=exec_env,
-            group_items=group_items,
+            group_items=runnable_items,
             total_steps=total_steps,
             prior_results=all_results,
             step_timeout_seconds=config.pipeline.step_timeout_seconds,
@@ -749,6 +914,8 @@ def execute_pipeline_steps(
             on_output=on_output,
             on_step_start=on_step_start,
             on_step_complete=on_step_complete,
+            secret_values=secret_values,
+            cancel_event=cancel_event,
         )
         all_results.extend(group_results)
         if not group_ok:
@@ -770,6 +937,8 @@ def _execute_single_gcl_group(
     on_output: Callable[[str, str], None] | None,
     on_step_start: Callable[[int, PipelineStepSpec], None] | None,
     on_step_complete: Callable[[list[PipelineStepResult]], None] | None,
+    secret_values: list[str] | None = None,
+    cancel_event: threading.Event | None = None,
 ) -> tuple[list[PipelineStepResult], bool, str]:
     """Run one gitlab-ci-local invocation and stream per-job output and completion."""
     logger = get_logger()
@@ -801,7 +970,7 @@ def _execute_single_gcl_group(
         return None
 
     def _handle_line(stream_source: str, raw_line: str) -> None:
-        line = raw_line.rstrip("\r\n")
+        line = mask_secrets_in_text(raw_line.rstrip("\r\n"), secret_values)
         if not line:
             return
 
@@ -869,14 +1038,19 @@ def _execute_single_gcl_group(
                 job.result = PipelineStepResult(
                     step_index=step_idx,
                     name=spec.name,
-                    command=" && ".join(job.commands) if job.commands else spec.command,
+                    command=mask_secrets_in_text(" && ".join(job.commands) if job.commands else spec.command, secret_values),
                     exit_code=exit_code,
-                    stdout=_truncate_output("".join(job.stdout_lines or [])),
-                    stderr=_truncate_output("".join(job.stderr_lines or [])),
+                    stdout=_truncate_output(mask_secrets_in_text("".join(job.stdout_lines or []), secret_values)),
+                    stderr=_truncate_output(mask_secrets_in_text("".join(job.stderr_lines or []), secret_values)),
                     duration_ms=duration_ms,
                     status="failed",
                     stage=spec.stage,
                     config_file=spec.config_file,
+                    job_name=spec.job_name or spec.name,
+                    exec_file=spec.exec_file or spec.config_file,
+                    exec_cwd=spec.exec_cwd,
+                    when=spec.when,
+                    allow_failure=spec.allow_failure,
                 )
                 snapshot = [*prior_results, *_ordered_group_results()]
                 if on_step_complete is not None:
@@ -891,14 +1065,19 @@ def _execute_single_gcl_group(
                 job.result = PipelineStepResult(
                     step_index=step_idx,
                     name=spec.name,
-                    command=" && ".join(job.commands) if job.commands else spec.command,
+                    command=mask_secrets_in_text(" && ".join(job.commands) if job.commands else spec.command, secret_values),
                     exit_code=0,
-                    stdout=_truncate_output("".join(job.stdout_lines or [])),
-                    stderr=_truncate_output("".join(job.stderr_lines or [])),
+                    stdout=_truncate_output(mask_secrets_in_text("".join(job.stdout_lines or []), secret_values)),
+                    stderr=_truncate_output(mask_secrets_in_text("".join(job.stderr_lines or []), secret_values)),
                     duration_ms=duration_ms,
                     status="succeeded",
                     stage=spec.stage,
                     config_file=spec.config_file,
+                    job_name=spec.job_name or spec.name,
+                    exec_file=spec.exec_file or spec.config_file,
+                    exec_cwd=spec.exec_cwd,
+                    when=spec.when,
+                    allow_failure=spec.allow_failure,
                 )
                 snapshot = [*prior_results, *_ordered_group_results()]
                 if on_step_complete is not None:
@@ -939,8 +1118,29 @@ def _execute_single_gcl_group(
     t_err.start()
 
     group_timeout = max(30, step_timeout_seconds * max(1, len(group_items)))
+    deadline = time.monotonic() + group_timeout
+    canceled = False
+    returncode = 0
     try:
-        returncode = proc.wait(timeout=group_timeout)
+        while True:
+            if cancel_event is not None and cancel_event.is_set():
+                canceled = True
+                try:
+                    proc.terminate()
+                    proc.wait(timeout=2)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait(timeout=2)
+                except OSError:
+                    pass
+                break
+            ret = proc.poll()
+            if ret is not None:
+                returncode = ret
+                break
+            if time.monotonic() >= deadline:
+                raise subprocess.TimeoutExpired(cmd, group_timeout)
+            time.sleep(0.05)
         t_out.join(timeout=5)
         t_err.join(timeout=5)
     except subprocess.TimeoutExpired:
@@ -966,12 +1166,50 @@ def _execute_single_gcl_group(
                         status="failed",
                         stage=st.spec.stage,
                         config_file=st.spec.config_file,
+                        job_name=st.spec.job_name or st.spec.name,
+                        exec_file=st.spec.exec_file or st.spec.config_file,
+                        exec_cwd=st.spec.exec_cwd,
+                        when=st.spec.when,
+                        allow_failure=st.spec.allow_failure,
                     )
             group_results = _ordered_group_results()
         if on_step_complete is not None and group_results:
             on_step_complete([*prior_results, *group_results])
         logger.error("[%s] %s", execution_id, timeout_note)
         return group_results, False, timeout_note
+
+    if canceled:
+        cancel_note = "Step canceled by operator."
+        if on_output is not None:
+            on_output("error", cancel_note)
+        with state_lock:
+            for st in sorted(job_states.values(), key=lambda item: item.step_index):
+                if st.started_monotonic > 0 and not st.finished:
+                    st.finished = True
+                    existing_err = "".join(st.stderr_lines or [])
+                    combined_err = f"{existing_err}\n{cancel_note}".strip()
+                    st.result = PipelineStepResult(
+                        step_index=st.step_index,
+                        name=st.spec.name,
+                        command=mask_secrets_in_text(" && ".join(st.commands) if st.commands else st.spec.command, secret_values),
+                        exit_code=130,
+                        stdout=_truncate_output(mask_secrets_in_text("".join(st.stdout_lines or []), secret_values)),
+                        stderr=_truncate_output(mask_secrets_in_text(combined_err, secret_values)),
+                        duration_ms=int((time.monotonic() - st.started_monotonic) * 1000),
+                        status="canceled",
+                        stage=st.spec.stage,
+                        config_file=st.spec.config_file,
+                        job_name=st.spec.job_name or st.spec.name,
+                        exec_file=st.spec.exec_file or st.spec.config_file,
+                        exec_cwd=st.spec.exec_cwd,
+                        when=st.spec.when,
+                        allow_failure=st.spec.allow_failure,
+                    )
+            group_results = _ordered_group_results()
+        if on_step_complete is not None and group_results:
+            on_step_complete([*prior_results, *group_results])
+        logger.info("[%s] Pipeline execution canceled.", execution_id)
+        return group_results, False, cancel_note
 
     with state_lock:
         group_results = _ordered_group_results()
@@ -993,10 +1231,133 @@ def _execute_single_gcl_group(
     else:
         filtered_err = [line for line in raw_stderr_tail if not _is_noisy_git_fallback_line(line)]
         detail = filtered_err[-1] if filtered_err else f"gitlab-ci-local exited with code {returncode}."
-        err_msg = f"gitlab-ci-local failed (exit {returncode}): {detail}"
+        err_msg = mask_secrets_in_text(f"gitlab-ci-local failed (exit {returncode}): {detail}", secret_values)
 
     logger.error("[%s] %s", execution_id, err_msg)
     return group_results, False, err_msg
+
+
+def execute_single_pipeline_step(
+    workspace_dir: Path,
+    step_dict: dict[str, Any],
+    gitlab_env: dict[str, str],
+    config: AppConfig,
+    execution_id: str,
+    on_output: Callable[[str, str], None] | None = None,
+    on_command: Callable[[dict[str, Any]], None] | None = None,
+    secret_keys: set[str] | None = None,
+    secret_values: list[str] | None = None,
+    cancel_event: threading.Event | None = None,
+) -> tuple[PipelineStepResult | None, bool, str]:
+    """Execute a single step from an existing ExecutionRecord inside a cloned workspace."""
+    _ensure_git_repo_for_gitlab_ci_local(workspace_dir)
+    gcl_bin = resolve_gitlab_ci_local_bin(config)
+
+    step_index = int(step_dict.get("step_index") or 1)
+    display_name = str(step_dict.get("name") or f"Step {step_index}").strip()
+    raw_job_name = str(step_dict.get("job_name") or "").strip()
+    config_file = str(step_dict.get("config_file") or "").strip()
+    exec_file = str(step_dict.get("exec_file") or config_file or "").strip()
+    exec_cwd_rel = str(step_dict.get("exec_cwd") or "").strip()
+    when_val = str(step_dict.get("when") or "on_success").strip().lower()
+    command_str = str(step_dict.get("command") or "").strip()
+    stage_name = str(step_dict.get("stage") or "").strip()
+    allow_failure = bool(step_dict.get("allow_failure", False))
+
+    if not raw_job_name:
+        if config_file and ": " in display_name:
+            raw_job_name = display_name.split(": ", 1)[1].strip()
+        else:
+            raw_job_name = display_name
+
+    run_cwd = (workspace_dir / exec_cwd_rel).resolve() if exec_cwd_rel else workspace_dir
+    use_synthetic = (
+        not exec_file
+        or exec_file.startswith(FOXPIPE_GENERATED_CI_PREFIX)
+        or exec_file == "config.yaml (default_scripts)"
+        or not (run_cwd / exec_file).is_file()
+    )
+
+    spec = PipelineStepSpec(
+        name=display_name,
+        command=command_str or f"gitlab-ci-local {raw_job_name}",
+        stage=stage_name,
+        when=when_val,
+        allow_failure=allow_failure,
+        config_file=config_file,
+        job_name=raw_job_name,
+        exec_file=exec_file,
+        exec_cwd=exec_cwd_rel,
+    )
+
+    manual_jobs: list[str] = []
+    if use_synthetic:
+        synth_spec = PipelineStepSpec(
+            name=display_name,
+            command=command_str or "echo 'No command defined'",
+            stage=stage_name or f"step_{step_index}",
+            when="on_success",
+            allow_failure=allow_failure,
+            config_file=config_file or f"{FOXPIPE_GENERATED_CI_PREFIX}.step.yml",
+            job_name=raw_job_name,
+            exec_cwd=exec_cwd_rel,
+        )
+        exec_file = _write_generated_gitlab_ci_yaml(run_cwd, [synth_spec], suffix=f".step_{step_index}")
+        spec.job_name = synth_spec.job_name
+        spec.exec_file = exec_file
+        target_job = synth_spec.job_name
+    else:
+        target_job = raw_job_name
+        if when_val == "manual":
+            manual_jobs = [target_job]
+
+    display_cfg = config_file or exec_file
+    extra_vars = {"CI_CONFIG_PATH": display_cfg}
+    ci_dir = Path(display_cfg).parent.as_posix()
+    if ci_dir != ".":
+        extra_vars["FOXPIPE_CI_DIR"] = ci_dir
+
+    merged_vars = dict(gitlab_env)
+    merged_vars.update(extra_vars)
+    exec_env = _build_exec_env(run_cwd, gitlab_env, extra_vars)
+
+    cmd = build_gitlab_ci_local_command(
+        gcl_bin=gcl_bin,
+        exec_file=exec_file,
+        config=config,
+        merged_vars=merged_vars,
+        only_job_name=target_job,
+        manual_job_names=manual_jobs,
+    )
+    if on_command is not None:
+        masked_cmd = mask_command_args(cmd, secret_keys=secret_keys, secret_values=secret_values)
+        on_command(
+            {
+                "config_file": display_cfg,
+                "exec_file": exec_file,
+                "cwd": exec_cwd_rel or ".",
+                "cmd": masked_cmd,
+                "one_line": " ".join(shlex.quote(str(part)) for part in masked_cmd),
+                "formatted": format_cli_command(masked_cmd, exec_cwd_rel=exec_cwd_rel),
+            }
+        )
+
+    results, ok, err_msg = _execute_single_gcl_group(
+        run_cwd=run_cwd,
+        cmd=cmd,
+        exec_env=exec_env,
+        group_items=[(step_index, spec)],
+        total_steps=step_index,
+        prior_results=[],
+        step_timeout_seconds=config.pipeline.step_timeout_seconds,
+        execution_id=execution_id,
+        on_output=on_output,
+        on_step_start=None,
+        on_step_complete=None,
+        secret_values=secret_values,
+        cancel_event=cancel_event,
+    )
+    return (results[0] if results else None), ok, err_msg
 
 
 def step_results_to_dicts(results: list[PipelineStepResult]) -> list[dict[str, Any]]:

@@ -56,11 +56,12 @@ from app.routers.dashboard import (
 )
 from app.routers.webhook import _build_repo_trigger_payload, _enqueue_webhook
 from app.stats import compute_pipeline_statistics
+from app.variables_service import UI_SECRET_MASK, save_pipeline_variable, serialize_variables_for_ui
 
 router = APIRouter(tags=["repositories"])
 
 SLUG_PATTERN = re.compile(r"^[a-z0-9][a-z0-9._-]{1,63}$")
-VALID_REPO_TABS = {"files", "executions", "statistics", "webhooks", "users", "config"}
+VALID_REPO_TABS = {"files", "executions", "statistics", "variables", "webhooks", "users", "config"}
 VALID_REPO_ROLES = {"viewer", "operator", "maintainer", "admin"}
 
 
@@ -180,7 +181,11 @@ async def repositories_list_view(
             }
         )
 
-    initial_browser_repo = default_repo or (repo_cards[0]["repo"] if repo_cards else None)
+    visible_repo_ids = {card["repo"].id for card in repo_cards}
+    if default_repo and default_repo.id in visible_repo_ids:
+        initial_browser_repo = default_repo
+    else:
+        initial_browser_repo = repo_cards[0]["repo"] if repo_cards else None
     db_info = repository.get_database_info()
     return templates.TemplateResponse(
         request,
@@ -493,6 +498,23 @@ async def repository_workspace_view(
         if is_local_repo:
             installed_local_hooks = inspect_installed_local_hooks(repo, effective_config)
 
+    # Secrets & Custom Variables tab state
+    repo_var_records = repository.list_pipeline_variables(repo.id)
+    repo_secrets, repo_custom_vars = serialize_variables_for_ui(repo_var_records)
+    repo_var_names = {item.name for item in repo_var_records}
+    global_var_records = repository.list_pipeline_variables("")
+    inherited_global_vars = [
+        {
+            "name": gv.name,
+            "is_secret": gv.is_secret,
+            "value": "" if gv.is_secret else gv.value,
+            "masked_preview": UI_SECRET_MASK if gv.is_secret else "",
+            "description": gv.description,
+            "overridden": gv.name in repo_var_names,
+        }
+        for gv in sorted(global_var_records, key=lambda item: item.name.lower())
+    ]
+
     db_info = repository.get_database_info()
     return templates.TemplateResponse(
         request,
@@ -549,11 +571,98 @@ async def repository_workspace_view(
             "default_scripts_text": default_scripts_text,
             "supported_executors": sorted(SUPPORTED_PIPELINE_EXECUTORS),
             "supported_cwd_modes": sorted(SUPPORTED_SUBDIR_CWD_MODES),
+            "repo_secrets": repo_secrets,
+            "repo_custom_vars": repo_custom_vars,
+            "inherited_global_vars": inherited_global_vars,
             "notice": notice,
             "error": error,
             "db_info": db_info,
             **_get_shell_activity_context(request),
         },
+    )
+
+
+@router.post("/repositories/{repo_id}/variables/save")
+async def save_repository_pipeline_variable(
+    request: Request,
+    repo_id: str,
+    csrf_token: str = Form(...),
+    name: str = Form(...),
+    value: str = Form(""),
+    var_type: str = Form("custom"),
+    description: str = Form(""),
+) -> RedirectResponse:
+    """Create or update a repository-scoped pipeline secret or custom variable (maintainer+ required)."""
+    user = _require_post_auth_and_csrf(request, csrf_token)
+    config = request.app.state.config
+    repository = request.app.state.repository
+    repo = repository.get_managed_repository(repo_id)
+    if repo is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Repository not found.")
+    if not has_repository_role(user, repo.id, "maintainer", config, repository):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Maintainer or Administrator role required.")
+
+    is_secret = var_type.strip().lower() == "secret"
+    try:
+        saved = save_pipeline_variable(
+            repository,
+            repository_id=repo.id,
+            name=name,
+            value=value,
+            is_secret=is_secret,
+            description=description,
+            updated_by=user.username,
+        )
+        kind_label = "secret" if saved.is_secret else "custom variable"
+        get_logger().info(
+            "Repository '%s' pipeline %s '%s' saved by '%s'.",
+            repo.slug,
+            kind_label,
+            saved.name,
+            user.username,
+        )
+        return RedirectResponse(
+            url=f"/repositories/{repo.id}?tab=variables&notice="
+            + quote_plus(f"Saved repository {kind_label} '{saved.name}'."),
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    except ValueError as exc:
+        return RedirectResponse(
+            url=f"/repositories/{repo.id}?tab=variables&error=" + quote_plus(str(exc)),
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+
+
+@router.post("/repositories/{repo_id}/variables/delete")
+async def delete_repository_pipeline_variable(
+    request: Request,
+    repo_id: str,
+    csrf_token: str = Form(...),
+    name: str = Form(...),
+) -> RedirectResponse:
+    """Delete a repository-scoped pipeline secret or custom variable (maintainer+ required)."""
+    user = _require_post_auth_and_csrf(request, csrf_token)
+    config = request.app.state.config
+    repository = request.app.state.repository
+    repo = repository.get_managed_repository(repo_id)
+    if repo is None:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail="Repository not found.")
+    if not has_repository_role(user, repo.id, "maintainer", config, repository):
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN, detail="Maintainer or Administrator role required.")
+
+    clean_name = name.strip()
+    removed = repository.delete_pipeline_variable(repo.id, clean_name)
+    if not removed:
+        return RedirectResponse(
+            url=f"/repositories/{repo.id}?tab=variables&error="
+            + quote_plus(f"Repository variable '{clean_name}' was not found."),
+            status_code=status.HTTP_303_SEE_OTHER,
+        )
+    get_logger().info("Repository '%s' variable '%s' deleted by '%s'.", repo.slug, clean_name, user.username)
+    return RedirectResponse(
+        url=f"/repositories/{repo.id}?tab=variables&notice="
+        + quote_plus(f"Removed repository variable '{clean_name}'."),
+        status_code=status.HTTP_303_SEE_OTHER,
     )
 
 

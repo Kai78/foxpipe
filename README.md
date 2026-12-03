@@ -2,7 +2,9 @@
 
 [![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688.svg)](https://fastapi.tiangolo.com/)
+[![Docker](https://img.shields.io/badge/Docker-supported-2496ED.svg)](Dockerfile)
 [![systemd](https://img.shields.io/badge/systemd-supported-4EAA25.svg)](https://systemd.io/)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 [![GitHub last commit](https://img.shields.io/github/last-commit/Kai78/foxpipe)](https://github.com/Kai78/foxpipe/commits/main)
 [![GitHub issues](https://img.shields.io/github/issues/Kai78/foxpipe)](https://github.com/Kai78/foxpipe/issues)
 [![GitHub stars](https://img.shields.io/github/stars/Kai78/foxpipe?style=social)](https://github.com/Kai78/foxpipe/stargazers)
@@ -24,6 +26,7 @@ The project combines webhook ingestion, SSH-based repository access, asynchronou
 - SQLite, PostgreSQL, and MariaDB support for audit storage
 - Health endpoint for monitoring
 - Local webhook simulator for testing
+- Docker & Docker Compose deployment included
 - Linux `systemd` deployment included
 
 ## Quick Start
@@ -148,6 +151,96 @@ steps:
 
 The dashboard covers login, first-run admin setup, execution history, execution detail views, reruns, configuration management, LDAP testing, database switching, SSH key generation, local user management, and log inspection. **[4](https://raw.githubusercontent.com/Kai78/foxpipe/main/app/routers/dashboard.py)**
 
+## Run with Docker
+
+You can run `foxpipe` in a self-contained container using the included `Dockerfile` and `docker-compose.yml`. The multi-stage image compiles the Tailwind CSS bundle, bundles `gitlab-ci-local`, `git`, `openssh-client`, and `rsync`, runs FastAPI on Python 3.11, and automatically seeds `config.yaml` from `config.example.yaml` on first start.
+
+### Prerequisites
+
+- Docker Engine (24+ recommended)
+- Docker Compose v2 (`docker compose`)
+
+### Option 1: Docker Compose (Recommended)
+
+1. Clone the repository and create a `.env` file with a persistent session secret (and optional webhook/database secrets):
+
+   ```bash
+   git clone https://github.com/Kai78/foxpipe.git
+   cd foxpipe
+
+   cat <<EOF > .env
+   FOXPIPE_PORT=8090
+   SESSION_SECRET_KEY=$(openssl rand -hex 32)
+   # GITLAB_WEBHOOK_SECRET=replace-with-your-gitlab-webhook-secret
+   # LDAP_BIND_PASSWORD=replace-with-ldap-password
+   # RUNNER_DB_PASSWORD=replace-with-db-password
+   EOF
+   ```
+
+2. Build and start the container in the background:
+
+   ```bash
+   docker compose up -d --build
+   ```
+
+3. Verify the container health and open the dashboard at `http://localhost:8090`:
+
+   ```bash
+   docker compose ps
+   curl -fsS http://127.0.0.1:8090/api/health
+   ```
+
+#### Persistent Volumes
+
+`docker-compose.yml` mounts local directories so state survives container rebuilds and upgrades:
+
+- `./config` -> `/app/config` (`config.yaml`, via `RUNNER_CONFIG_PATH=/app/config/config.yaml`)
+- `./data` -> `/app/data` (SQLite audit database and local simulator data)
+- `./logs` -> `/app/logs` (rotating `foxpipe.log` files)
+- `./keys` -> `/app/keys` (SSH private keys and `known_hosts`)
+- `./branding` -> `/app/app/static/branding` (custom uploaded logos)
+
+#### Common Docker Compose Commands
+
+```bash
+# Stream container logs
+docker compose logs -f foxpipe
+
+# Restart after editing ./config/config.yaml or .env
+docker compose restart foxpipe
+
+# Rebuild and update after pulling new changes
+docker compose up -d --build
+
+# Stop and remove the container (preserves local volume directories)
+docker compose down
+```
+
+### Option 2: Standalone Docker
+
+Build the image directly and run it with explicit volume mounts:
+
+```bash
+docker build -t foxpipe:latest .
+
+mkdir -p config data logs keys branding
+
+docker run -d \
+  --name foxpipe \
+  --restart unless-stopped \
+  -p 8090:8090 \
+  -e SESSION_SECRET_KEY="$(openssl rand -hex 32)" \
+  -e RUNNER_CONFIG_PATH=/app/config/config.yaml \
+  -v "$(pwd)/config:/app/config" \
+  -v "$(pwd)/data:/app/data" \
+  -v "$(pwd)/logs:/app/logs" \
+  -v "$(pwd)/keys:/app/keys" \
+  -v "$(pwd)/branding:/app/app/static/branding" \
+  foxpipe:latest
+```
+
+> **Note:** When running behind a TLS reverse proxy (Nginx, Traefik, or Caddy), keep `FORWARDED_ALLOW_IPS` scoped to your proxy IP/subnet in `.env` or `docker-compose.yml` instead of `*`.
+
 ## Run as a Linux `systemd` Service
 
 The repository already includes a Linux `systemd` deployment path with an installation script, example environment file, service unit, and optional Nginx reverse proxy configuration. **[11](https://raw.githubusercontent.com/Kai78/foxpipe/main/deploy/README.md)** **[14](https://raw.githubusercontent.com/Kai78/foxpipe/main/deploy/install-systemd.sh)** **[12](https://raw.githubusercontent.com/Kai78/foxpipe/main/deploy/runner.env.example)** **[15](https://raw.githubusercontent.com/Kai78/foxpipe/main/deploy/foxpipe.service)**
@@ -229,9 +322,13 @@ The repository currently contains application code, deployment assets, tests, an
 ├── deploy/
 ├── src/
 ├── tests/
+├── .dockerignore
 ├── .env.example
+├── Dockerfile
+├── LICENSE
 ├── config.example.yaml
 ├── config.yaml
+├── docker-compose.yml
 ├── package.json
 ├── pyproject.toml
 ├── requirements.txt
@@ -254,4 +351,4 @@ Contributions are welcome. If you plan larger changes, open an issue first to di
 
 ## License
 
-Add the correct license information for this repository here.
+This project is licensed under the [MIT License](LICENSE).

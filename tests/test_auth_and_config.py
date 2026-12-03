@@ -191,6 +191,55 @@ def test_login_setup_session_and_editable_config_gui(tmp_path: Path) -> None:
         assert reloaded2.pipeline.max_background_workers == 6
         assert reloaded2.logging.level == "DEBUG"
 
+        # Configure custom executable path for gitlab-ci-local and verify validation + rendering
+        custom_gcl = tmp_path / "custom-gitlab-ci-local"
+        custom_gcl.write_text("#!/bin/sh\nexit 0\n", encoding="utf-8")
+        custom_gcl.chmod(0o755)
+
+        gcl_save = client.post(
+            "/config/save",
+            data={
+                "csrf_token": cfg_csrf,
+                "active_section": "pipeline",
+                "app_title": "Corp GitLab Runner",
+                "ssh_private_key_path": "keys/id_ed25519",
+                "ssh_known_hosts_path": "keys/known_hosts",
+                "temp_base_dir": str(tmp_path / "workspaces"),
+                "gitlab_ci_local_bin": str(custom_gcl),
+                "pipeline_form_present": "1",
+                "shell_isolation": "on",
+                "discover_subdirectories": "on",
+                "secure_cleanup": "on",
+            },
+            follow_redirects=False,
+        )
+        assert gcl_save.status_code == 303
+        assert "notice=" in gcl_save.headers["location"]
+        assert load_config(cfg_file).pipeline.gitlab_ci_local_bin == str(custom_gcl)
+
+        pipe_cfg_html = client.get("/config?section=pipeline")
+        assert pipe_cfg_html.status_code == 200
+        assert f"Active (custom): {custom_gcl}" in pipe_cfg_html.text
+
+        # Non-existent executable path is rejected cleanly
+        bad_gcl = client.post(
+            "/config/save",
+            data={
+                "csrf_token": cfg_csrf,
+                "active_section": "pipeline",
+                "app_title": "Corp GitLab Runner",
+                "ssh_private_key_path": "keys/id_ed25519",
+                "ssh_known_hosts_path": "keys/known_hosts",
+                "temp_base_dir": str(tmp_path / "workspaces"),
+                "gitlab_ci_local_bin": str(tmp_path / "does-not-exist-gcl"),
+                "pipeline_form_present": "1",
+            },
+            follow_redirects=False,
+        )
+        assert bad_gcl.status_code == 303
+        assert "error=" in bad_gcl.headers["location"]
+        assert load_config(cfg_file).pipeline.gitlab_ci_local_bin == str(custom_gcl)
+
         # Sign out clears session
         logout_resp = client.post("/logout", data={"csrf_token": cfg_csrf}, follow_redirects=False)
         assert logout_resp.status_code == 303
@@ -279,12 +328,16 @@ def test_branding_logo_and_customization(tmp_path: Path) -> None:
         )
         assert setup_resp.status_code == 303
 
-        # Default logo image appears once on desktop dashboard (sidebar 56px; mobile header link is lg:hidden)
+        # Default logo image appears in left sidebar only (56px); mobile top header omits brand logo
         dash_resp = client.get("/")
         assert dash_resp.status_code == 200
         assert "/static/img/default_logo.png" in dash_resp.text
         assert 'width="56"' in dash_resp.text
-        assert 'class="lg:hidden flex items-center gap-2.5 shrink-0' in dash_resp.text
+        assert 'class="lg:hidden flex items-center gap-2.5 shrink-0' not in dash_resp.text
+        assert "Audit Storage" not in dash_resp.text
+        assert "Workspace" in dash_resp.text
+        assert "Diagnostics" in dash_resp.text
+        assert "System" in dash_resp.text
 
         cfg_resp = client.get("/config")
         assert cfg_resp.status_code == 200
@@ -392,11 +445,11 @@ def test_local_users_security_and_tree_config(tmp_path: Path) -> None:
         )
         assert setup_resp.status_code == 303
 
-        # Verify Config Tree-View is embedded inside the left sidebar and Security section renders Local Users + LDAP Settings
+        # Verify Config navigation uses horizontal tabs on /config rather than the removed sidebar config tree
         sec_cfg = client.get("/config?section=security")
         assert sec_cfg.status_code == 200
-        assert 'id="sidebar-config-tree"' in sec_cfg.text
-        assert "Configuration Tree" in sec_cfg.text
+        assert 'id="sidebar-config-tree"' not in sec_cfg.text
+        assert 'id="config-section-tabs"' in sec_cfg.text
         assert "Local Users &amp; Passwords" in sec_cfg.text
         assert "Authentication Policy &amp; LDAP Directory" in sec_cfg.text
         assert "opsadmin" in sec_cfg.text

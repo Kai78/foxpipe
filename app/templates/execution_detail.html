@@ -2,11 +2,13 @@
 
 {% set is_active_run = record.status.value in ['queued', 'cloning', 'running'] %}
 
+{% block header_title %}Run {{ record.id }} · {{ record.commit_title or record.mr_title or 'Pipeline Execution' }}{% endblock %}
+
 {% block header_action %}
   <div class="flex items-center gap-2 shrink-0">
     <a
       href="/"
-      class="px-3.5 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+      class="px-3 py-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
     >
       Back to Executions
     </a>
@@ -15,7 +17,7 @@
       <input type="hidden" name="target" value="detail" />
       <button
         type="submit"
-        class="inline-flex items-center gap-1.5 px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
+        class="inline-flex items-center gap-1.5 px-3.5 py-1.5 text-xs sm:text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 focus-visible:ring-offset-2 dark:focus-visible:ring-offset-slate-900"
       >
         <svg class="w-4 h-4 shrink-0" fill="none" stroke="currentColor" stroke-width="1.9" viewBox="0 0 24 24" aria-hidden="true">
           <path stroke-linecap="round" stroke-linejoin="round" d="M16.023 9.348h4.992v-.001M2.985 19.644v-4.992m0 0h4.992m-4.993 0l3.181 3.183a8.25 8.25 0 0013.803-3.7M4.031 9.865a8.25 8.25 0 0113.803-3.7l3.181 3.182m0-4.991v4.99" />
@@ -27,11 +29,11 @@
 {% endblock %}
 
 {% block content %}
-  <!-- Top Audit Header -->
-  <div class="mb-6 flex flex-col lg:flex-row lg:items-start lg:justify-between gap-4">
+  <!-- Compact Top Run Summary Bar -->
+  <div class="shrink-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-4 py-3 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
     <div class="min-w-0">
-      <div class="flex flex-wrap items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-        <span class="font-mono text-slate-700 dark:text-slate-300">{{ record.id }}</span>
+      <div class="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-xs text-slate-500 dark:text-slate-400">
+        <span class="font-mono font-semibold text-slate-800 dark:text-slate-200">{{ record.id }}</span>
         {% if record.rerun_of_id %}
           <span aria-hidden="true">·</span>
           <span>Re-run of <a href="/executions/{{ record.rerun_of_id }}" class="font-mono text-blue-700 dark:text-blue-400 hover:underline">{{ record.rerun_of_id }}</a></span>
@@ -49,47 +51,46 @@
         <span aria-hidden="true">·</span>
         <span class="font-mono tabular-nums">{{ record.created_at | ts_fmt }}</span>
       </div>
-      <h1 class="mt-2 font-display text-2xl font-bold tracking-tight text-slate-900 dark:text-slate-100 text-balance">
-        {{ record.commit_title or record.mr_title or 'Pipeline Execution' }}
-      </h1>
       {% if record.commit_message and record.commit_message != record.commit_title %}
-        <pre class="mt-2 text-sm text-slate-600 dark:text-slate-400 whitespace-pre-wrap font-sans">{{ record.commit_message }}</pre>
+        <div class="mt-1 text-xs text-slate-600 dark:text-slate-400 truncate" title="{{ record.commit_message }}">{{ record.commit_message }}</div>
       {% endif %}
     </div>
 
     <div class="flex flex-wrap items-center gap-3 shrink-0">
-      <div class="flex items-center gap-3">
-        {% if record.status.value == 'succeeded' %}
-          <span class="inline-flex items-center gap-1.5 text-sm font-semibold text-emerald-700 dark:text-emerald-400">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
-            </svg>
-            <span>Succeeded</span>
-          </span>
-        {% elif record.status.value == 'failed' %}
-          <span class="inline-flex items-center gap-1.5 text-sm font-semibold text-rose-700 dark:text-rose-400">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
-            </svg>
-            <span>Failed</span>
-          </span>
-        {% else %}
-          <span class="inline-flex items-center gap-1.5 text-sm font-semibold text-amber-700 dark:text-amber-400">
-            <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
-              <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
-            </svg>
-            <span>{{ record.status.value | capitalize }}</span>
-          </span>
-        {% endif %}
+      <div class="flex items-center gap-2.5">
+        <span id="detail-run-status-badge">
+          {% if record.status.value == 'succeeded' %}
+            <span class="inline-flex items-center gap-1 text-xs font-semibold text-emerald-700 dark:text-emerald-400">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M4.5 12.75l6 6 9-13.5" />
+              </svg>
+              <span>Succeeded</span>
+            </span>
+          {% elif record.status.value == 'failed' %}
+            <span class="inline-flex items-center gap-1 text-xs font-semibold text-rose-700 dark:text-rose-400">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M6 18L18 6M6 6l12 12" />
+              </svg>
+              <span>Failed</span>
+            </span>
+          {% else %}
+            <span class="inline-flex items-center gap-1 text-xs font-semibold text-amber-700 dark:text-amber-400">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+                <path stroke-linecap="round" stroke-linejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+              </svg>
+              <span>{{ record.status.value | capitalize }}</span>
+            </span>
+          {% endif %}
+        </span>
         <span class="text-slate-300 dark:text-slate-700">|</span>
-        <span class="font-mono tabular-nums text-sm text-slate-700 dark:text-slate-300">{{ record.total_duration_ms | duration_fmt }}</span>
+        <span class="font-mono tabular-nums text-xs text-slate-700 dark:text-slate-300">{{ record.total_duration_ms | duration_fmt }}</span>
       </div>
 
       <div class="flex items-center gap-2">
         <a
           href="/executions/{{ record.id }}/logs/download"
           download="foxpipe-{{ record.id }}.log"
-          class="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+          class="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
         >
           <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="1.8" viewBox="0 0 24 24" aria-hidden="true">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3 16.5v2.25A2.25 2.25 0 005.25 21h13.5A2.25 2.25 0 0021 18.75V16.5M16.5 12L12 16.5m0 0L7.5 12m4.5 4.5V3" />
@@ -102,24 +103,24 @@
               <a
                 href="/executions/{{ newer_execution_id }}"
                 title="Newer execution ({{ newer_execution_id }})"
-                class="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
+                class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
               >
                 &larr; Newer
               </a>
             {% else %}
-              <span class="px-2.5 py-1.5 text-xs font-medium text-slate-300 dark:text-slate-600 select-none whitespace-nowrap">&larr; Newer</span>
+              <span class="px-2.5 py-1 text-xs font-medium text-slate-300 dark:text-slate-600 select-none whitespace-nowrap">&larr; Newer</span>
             {% endif %}
             <span aria-hidden="true" class="h-4 w-px bg-slate-200 dark:bg-slate-700"></span>
             {% if older_execution_id %}
               <a
                 href="/executions/{{ older_execution_id }}"
                 title="Older execution ({{ older_execution_id }})"
-                class="px-2.5 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
+                class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-50 dark:hover:bg-slate-700 transition-colors whitespace-nowrap"
               >
                 Older &rarr;
               </a>
             {% else %}
-              <span class="px-2.5 py-1.5 text-xs font-medium text-slate-300 dark:text-slate-600 select-none whitespace-nowrap">Older &rarr;</span>
+              <span class="px-2.5 py-1 text-xs font-medium text-slate-300 dark:text-slate-600 select-none whitespace-nowrap">Older &rarr;</span>
             {% endif %}
           </div>
         {% endif %}
@@ -127,18 +128,19 @@
     </div>
   </div>
 
-  {% if record.error_message %}
-    <div class="mb-6 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-xl p-4 text-sm text-rose-800 dark:text-rose-200">
-      <div class="font-semibold">Execution Error</div>
-      <div class="mt-1 font-mono text-xs break-all">{{ record.error_message }}</div>
-    </div>
-  {% endif %}
+  <div
+    id="detail-run-error-banner"
+    class="shrink-0 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-xl px-4 py-2.5 text-sm text-rose-800 dark:text-rose-200 {% if not record.error_message %}hidden{% endif %}"
+  >
+    <div class="font-semibold text-xs">Execution Error</div>
+    <div id="detail-run-error-text" class="mt-0.5 font-mono text-xs break-all">{{ record.error_message }}</div>
+  </div>
 
   <!-- Execution Section Navigator -->
   <nav
     id="execution-section-nav"
     aria-label="Execution sections"
-    class="sticky top-2 lg:top-[4.5rem] z-10 mb-6 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-2 flex flex-wrap items-center justify-between gap-2"
+    class="shrink-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl px-3 py-1.5 flex flex-wrap items-center justify-between gap-2"
   >
     <div class="flex items-center gap-1 overflow-x-auto min-w-0">
       <a
@@ -230,58 +232,107 @@
     </div>
   </nav>
 
-  <!-- Context Metadata Grid -->
-  <section id="section-overview" data-exec-section="section-overview" class="scroll-mt-32 grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4 mb-6">
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-2.5">
-      <h2 class="text-xs font-semibold text-slate-500 dark:text-slate-400">Trigger &amp; Author</h2>
-      <div class="text-sm font-medium text-slate-900 dark:text-slate-100">{{ record.triggered_by_name }}</div>
-      <div class="text-xs font-mono text-slate-600 dark:text-slate-400 space-y-1">
-        {% if record.triggered_by_username %}
-          <div>Username: @{{ record.triggered_by_username }}</div>
-        {% endif %}
-        {% if record.triggered_by_email %}
-          <div>Email: {{ record.triggered_by_email }}</div>
-        {% endif %}
-        <div>Kind: {{ record.object_kind }}</div>
-      </div>
-    </div>
-
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-2.5">
-      <h2 class="text-xs font-semibold text-slate-500 dark:text-slate-400">Git Reference &amp; Commit</h2>
-      <div class="text-sm font-mono text-slate-900 dark:text-slate-100">
-        {% if record.tag_name %}
-          tag {{ record.tag_name }}
-        {% elif record.mr_iid %}
-          MR !{{ record.mr_iid }} ({{ record.mr_source_branch }} &rarr; {{ record.mr_target_branch }})
-        {% else %}
-          branch {{ record.branch_name or 'default' }}
-        {% endif %}
-      </div>
-      <div class="text-xs font-mono text-slate-600 dark:text-slate-400 space-y-1">
-        <div>SHA: {{ record.commit_sha or '—' }}</div>
-        <div class="truncate" title="{{ record.git_ssh_url }}">Remote: {{ record.git_ssh_url or '—' }}</div>
-        <div>Config: {{ record.pipeline_config_source or 'pending' }}</div>
-      </div>
-    </div>
-
-    <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 space-y-2.5">
-      <h2 class="text-xs font-semibold text-slate-500 dark:text-slate-400">Workspace &amp; Cleanup Audit</h2>
-      <div class="text-sm font-medium {% if record.cleanup_verified %}text-emerald-700 dark:text-emerald-400{% else %}text-amber-700 dark:text-amber-400{% endif %}">
-        {% if record.cleanup_verified %}
-          Temporary workspace securely deleted
-        {% else %}
-          Cleanup pending or unverified
-        {% endif %}
-      </div>
-      <div class="text-xs font-mono text-slate-600 dark:text-slate-400 space-y-1">
-        <div class="truncate" title="{{ record.temp_workspace_path }}">
-          Workspace: {{ record.temp_workspace_path or '—' }}
+  <div id="execution-sections-scroll" class="flex-1 min-h-0 overflow-y-auto space-y-4 pr-0.5">
+    <!-- Context Metadata & Pipeline Trigger Command Grid -->
+    <section id="section-overview" data-exec-section="section-overview" class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2">
+        <h2 class="text-xs font-semibold text-slate-500 dark:text-slate-400">Trigger &amp; Author</h2>
+        <div class="text-sm font-medium text-slate-900 dark:text-slate-100">{{ record.triggered_by_name }}</div>
+        <div class="text-xs font-mono text-slate-600 dark:text-slate-400 space-y-1">
+          {% if record.triggered_by_username %}
+            <div>Username: @{{ record.triggered_by_username }}</div>
+          {% endif %}
+          {% if record.triggered_by_email %}
+            <div>Email: {{ record.triggered_by_email }}</div>
+          {% endif %}
+          <div>Kind: {{ record.object_kind }}</div>
         </div>
-        <div class="tabular-nums">Clone time: {{ record.clone_duration_ms | duration_fmt }}</div>
-        <div class="tabular-nums">Total time: {{ record.total_duration_ms | duration_fmt }}</div>
       </div>
-    </div>
-  </section>
+
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2">
+        <h2 class="text-xs font-semibold text-slate-500 dark:text-slate-400">Git Reference &amp; Commit</h2>
+        <div class="text-sm font-mono text-slate-900 dark:text-slate-100">
+          {% if record.tag_name %}
+            tag {{ record.tag_name }}
+          {% elif record.mr_iid %}
+            MR !{{ record.mr_iid }} ({{ record.mr_source_branch }} &rarr; {{ record.mr_target_branch }})
+          {% else %}
+            branch {{ record.branch_name or 'default' }}
+          {% endif %}
+        </div>
+        <div class="text-xs font-mono text-slate-600 dark:text-slate-400 space-y-1">
+          <div>SHA: {{ record.commit_sha or '—' }}</div>
+          <div class="truncate" title="{{ record.git_ssh_url }}">Remote: {{ record.git_ssh_url or '—' }}</div>
+          <div>Config: {{ record.pipeline_config_source or 'pending' }}</div>
+        </div>
+      </div>
+
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-2">
+        <h2 class="text-xs font-semibold text-slate-500 dark:text-slate-400">Workspace &amp; Cleanup Audit</h2>
+        <div class="text-sm font-medium {% if record.cleanup_verified %}text-emerald-700 dark:text-emerald-400{% else %}text-amber-700 dark:text-amber-400{% endif %}">
+          {% if record.cleanup_verified %}
+            Temporary workspace securely deleted
+          {% else %}
+            Cleanup pending or unverified
+          {% endif %}
+        </div>
+        <div class="text-xs font-mono text-slate-600 dark:text-slate-400 space-y-1">
+          <div class="truncate" title="{{ record.temp_workspace_path }}">
+            Workspace: {{ record.temp_workspace_path or '—' }}
+          </div>
+          <div class="tabular-nums">Clone time: {{ record.clone_duration_ms | duration_fmt }}</div>
+          <div class="tabular-nums">Total time: {{ record.total_duration_ms | duration_fmt }}</div>
+        </div>
+      </div>
+
+      <div class="col-span-full bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 space-y-3">
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 class="text-xs font-semibold text-slate-500 dark:text-slate-400">Pipeline Trigger Command</h2>
+            <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+              Complete formatted CLI command executed by Foxpipe inside the cloned workspace.
+            </p>
+          </div>
+          {% if pipeline_commands %}
+            <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">
+              {{ pipeline_commands | length }} invocation{{ 's' if (pipeline_commands | length) != 1 else '' }}
+            </span>
+          {% endif %}
+        </div>
+
+        {% if pipeline_commands %}
+          <div class="space-y-3">
+            {% for cmd_item in pipeline_commands %}
+              <div class="border border-slate-200 dark:border-slate-800 rounded-lg overflow-hidden">
+                <div class="px-3 py-2 bg-slate-50 dark:bg-slate-950/60 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
+                  <div class="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs font-mono text-slate-600 dark:text-slate-300">
+                    <span>Config: <strong class="text-slate-900 dark:text-slate-100">{{ cmd_item.config_file or record.pipeline_config_source or '.gitlab-ci.yml' }}</strong></span>
+                    {% if cmd_item.cwd %}
+                      <span>CWD: <strong class="text-slate-900 dark:text-slate-100">{{ cmd_item.cwd }}</strong></span>
+                    {% endif %}
+                    {% if cmd_item.synthesized %}
+                      <span class="text-[11px] font-sans text-slate-500 dark:text-slate-400">(reconstructed from execution snapshot)</span>
+                    {% endif %}
+                  </div>
+                  <button
+                    type="button"
+                    onclick="window.foxpipeCopyText && window.foxpipeCopyText({{ cmd_item.formatted | tojson }}, this)"
+                    class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-md transition-colors whitespace-nowrap focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                  >
+                    Copy Command
+                  </button>
+                </div>
+                <pre class="font-mono text-xs bg-slate-950 text-slate-100 p-3.5 overflow-x-auto leading-relaxed m-0"><code>{{ cmd_item.formatted }}</code></pre>
+              </div>
+            {% endfor %}
+          </div>
+        {% else %}
+          <div class="rounded-lg bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 px-3.5 py-2.5 text-xs text-slate-500 dark:text-slate-400">
+            No <code class="font-mono text-slate-700 dark:text-slate-300">gitlab-ci-local</code> command was executed before this run finished or failed.
+          </div>
+        {% endif %}
+      </div>
+    </section>
 
   <!-- Pipeline Steps Visualization -->
   <section id="section-steps" data-exec-section="section-steps" class="scroll-mt-32 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden mb-6" aria-label="Pipeline Steps Visualization">
@@ -305,6 +356,12 @@
       </div>
     </div>
     <div data-section-body class="p-5 bg-slate-50/60 dark:bg-slate-950/40">
+      <div
+        id="step-action-feedback"
+        role="status"
+        aria-live="polite"
+        class="hidden mb-3 rounded-lg border px-3.5 py-2 text-xs font-medium"
+      ></div>
       <div id="detail-steps-visualizer">
         <div class="text-xs text-slate-500 dark:text-slate-400">Loading pipeline steps...</div>
       </div>
@@ -391,7 +448,7 @@
     {% if record.steps %}
       <div class="divide-y divide-slate-200 dark:divide-slate-800">
         {% for step in record.steps %}
-          <div class="p-5">
+          <div class="p-5" data-step-log-row="{{ step.step_index }}">
             <div class="flex flex-wrap items-center justify-between gap-2 mb-3">
               <div class="flex flex-wrap items-center gap-2.5">
                 <span class="font-mono tabular-nums text-xs text-slate-400 dark:text-slate-500">{{ "%02d" | format(step.step_index) }}</span>
@@ -402,19 +459,48 @@
                 {% if step.config_file %}
                   <span class="font-mono text-[11px] text-slate-400 dark:text-slate-500">{{ step.config_file }}</span>
                 {% endif %}
-                {% if step.status == 'succeeded' %}
-                  <span class="text-xs font-medium text-emerald-700 dark:text-emerald-400">Exit 0</span>
-                {% elif step.status == 'failed' %}
-                  <span class="text-xs font-medium text-rose-700 dark:text-rose-400">Exit {{ step.exit_code if step.exit_code is not none else 'error' }}</span>
-                {% elif step.status == 'running' %}
-                  <span class="text-xs font-medium text-blue-700 dark:text-blue-400">Running...</span>
-                {% elif step.status == 'skipped' %}
-                  <span class="text-xs font-medium text-slate-400 dark:text-slate-500">Skipped</span>
+                <span data-step-log-status="{{ step.step_index }}">
+                  {% if step.status == 'succeeded' %}
+                    <span class="text-xs font-medium text-emerald-700 dark:text-emerald-400">Exit 0</span>
+                  {% elif step.status == 'failed' %}
+                    <span class="text-xs font-medium text-rose-700 dark:text-rose-400">Exit {{ step.exit_code if step.exit_code is not none else 'error' }}</span>
+                  {% elif step.status == 'running' %}
+                    <span class="text-xs font-medium text-blue-700 dark:text-blue-400">Running...</span>
+                  {% elif step.status == 'waiting_confirmation' %}
+                    <span class="text-xs font-medium text-amber-700 dark:text-amber-400">Awaiting confirmation</span>
+                  {% elif step.status == 'canceled' %}
+                    <span class="text-xs font-medium text-slate-500 dark:text-slate-400">Canceled</span>
+                  {% elif step.status == 'skipped' %}
+                    <span class="text-xs font-medium text-slate-400 dark:text-slate-500">Skipped</span>
+                  {% else %}
+                    <span class="text-xs font-medium text-amber-700 dark:text-amber-400">About to run</span>
+                  {% endif %}
+                </span>
+                {% if step.action_note %}
+                  <span data-step-log-note="{{ step.step_index }}" class="text-[11px] text-slate-500 dark:text-slate-400">{{ step.action_note }}</span>
                 {% else %}
-                  <span class="text-xs font-medium text-amber-700 dark:text-amber-400">About to run</span>
+                  <span data-step-log-note="{{ step.step_index }}" class="hidden text-[11px] text-slate-500 dark:text-slate-400"></span>
                 {% endif %}
               </div>
-              <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{{ step.duration_ms | duration_fmt }}</span>
+              <div class="flex flex-wrap items-center gap-2">
+                {% if can_operate_steps %}
+                  <div class="flex flex-wrap items-center gap-1.5" data-step-log-actions="{{ step.step_index }}">
+                    {% if step.status in ['waiting_confirmation', 'pending'] %}
+                      <button type="button" onclick="handleStepAction({{ step.step_index }}, 'confirm', this)" class="px-2 py-1 text-[11px] font-medium rounded-md bg-blue-700 hover:bg-blue-800 text-white border border-blue-700 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">Confirm</button>
+                      <button type="button" onclick="handleStepAction({{ step.step_index }}, 'set_ok', this)" class="px-2 py-1 text-[11px] font-medium rounded-md bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">Set to OK</button>
+                      <button type="button" onclick="handleStepAction({{ step.step_index }}, 'cancel', this)" class="px-2 py-1 text-[11px] font-medium rounded-md bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-700 dark:text-rose-400 border border-rose-300 dark:border-rose-800 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">Cancel</button>
+                    {% elif step.status == 'running' %}
+                      <button type="button" onclick="handleStepAction({{ step.step_index }}, 'cancel', this)" class="px-2 py-1 text-[11px] font-medium rounded-md bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-700 dark:text-rose-400 border border-rose-300 dark:border-rose-800 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">Cancel</button>
+                    {% elif step.status in ['failed', 'canceled', 'skipped'] %}
+                      <button type="button" onclick="handleStepAction({{ step.step_index }}, 'rerun', this)" class="px-2 py-1 text-[11px] font-medium rounded-md bg-white dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-blue-950/50 text-blue-700 dark:text-blue-400 border border-blue-300 dark:border-blue-800 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">Rerun</button>
+                      <button type="button" onclick="handleStepAction({{ step.step_index }}, 'set_ok', this)" class="px-2 py-1 text-[11px] font-medium rounded-md bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">Set to OK</button>
+                    {% elif step.status == 'succeeded' %}
+                      <button type="button" onclick="handleStepAction({{ step.step_index }}, 'rerun', this)" class="px-2 py-1 text-[11px] font-medium rounded-md bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700 whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600">Rerun</button>
+                    {% endif %}
+                  </div>
+                {% endif %}
+                <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{{ step.duration_ms | duration_fmt }}</span>
+              </div>
             </div>
 
             <div class="mb-3 flex items-center justify-between gap-2 text-xs font-mono text-slate-700 dark:text-slate-300 bg-slate-50 dark:bg-slate-950 rounded-lg px-3 py-2">
@@ -557,13 +643,20 @@
           {% for key, val in sorted_variables %}
             <tr class="var-row hover:bg-slate-50 dark:hover:bg-slate-800/50">
               <td class="py-2 px-5 text-slate-700 dark:text-slate-300 font-medium align-top whitespace-nowrap">{{ key }}</td>
-              <td class="py-2 px-5 text-slate-600 dark:text-slate-400 break-all">{{ val or '—' }}</td>
+              <td class="py-2 px-5 text-slate-600 dark:text-slate-400 break-all">
+                {% if val == '[MASKED]' %}
+                  <span class="px-2 py-0.5 text-[11px] font-mono font-medium bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 border border-amber-200 dark:border-amber-800 rounded-md">[MASKED]</span>
+                {% else %}
+                  {{ val or '—' }}
+                {% endif %}
+              </td>
             </tr>
           {% endfor %}
         </tbody>
       </table>
     </div>
   </section>
+  </div>
 {% endblock %}
 
 {% block scripts %}
@@ -577,7 +670,10 @@
     }
 
     const executionId = {{ record.id | tojson }};
+    const csrfToken = {{ csrf_token | tojson }};
+    const canOperateSteps = {{ can_operate_steps | tojson }};
     const startedActive = {{ (record.status.value in ['queued', 'cloning', 'running']) | tojson }};
+    let reloadOnStepFinish = startedActive;
     const initialVisualizerData = {
       status: {{ record.status.value | tojson }},
       steps: {{ record.steps | tojson }},
@@ -590,6 +686,207 @@
     let detailDone = false;
     let detailTimer = null;
     let detailClearedPlaceholder = false;
+
+    function getStepVisualizerOptions() {
+      return {
+        enableActions: true,
+        canMutate: canOperateSteps,
+        onStepAction: handleStepAction,
+      };
+    }
+
+    function showStepActionFeedback(message, isError) {
+      const el = document.getElementById("step-action-feedback");
+      if (!el) return;
+      el.textContent = message || "";
+      if (!message) {
+        el.className = "hidden mb-3 rounded-lg border px-3.5 py-2 text-xs font-medium";
+        return;
+      }
+      el.className = isError
+        ? "mb-3 rounded-lg border px-3.5 py-2 text-xs font-medium bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-900 text-rose-800 dark:text-rose-200"
+        : "mb-3 rounded-lg border px-3.5 py-2 text-xs font-medium bg-emerald-50 dark:bg-emerald-950/40 border-emerald-200 dark:border-emerald-900 text-emerald-800 dark:text-emerald-200";
+    }
+
+    function syncRunStatusUi(statusVal, errorMessage) {
+      const badge = document.getElementById("detail-run-status-badge");
+      if (badge) {
+        badge.textContent = "";
+        const wrap = document.createElement("span");
+        const labelText = statusVal ? statusVal.charAt(0).toUpperCase() + statusVal.slice(1) : "Unknown";
+        const tone =
+          statusVal === "succeeded"
+            ? "text-emerald-700 dark:text-emerald-400"
+            : statusVal === "failed"
+            ? "text-rose-700 dark:text-rose-400"
+            : "text-amber-700 dark:text-amber-400";
+        wrap.className = `inline-flex items-center gap-1 text-xs font-semibold ${tone}`;
+        if (typeof window.createStatusIconSvg === "function") {
+          wrap.appendChild(window.createStatusIconSvg(statusVal, "w-4 h-4"));
+        }
+        const span = document.createElement("span");
+        span.textContent = labelText;
+        wrap.appendChild(span);
+        badge.appendChild(wrap);
+      }
+
+      const errBanner = document.getElementById("detail-run-error-banner");
+      const errText = document.getElementById("detail-run-error-text");
+      if (errBanner && errText) {
+        if (errorMessage) {
+          errText.textContent = errorMessage;
+          errBanner.classList.remove("hidden");
+        } else {
+          errText.textContent = "";
+          errBanner.classList.add("hidden");
+        }
+      }
+    }
+
+    function syncStepLogRowUi(stepData) {
+      if (!stepData) return;
+      const idx = stepData.step_index;
+      const st = stepData.status || "pending";
+      const statusEl = document.querySelector(`[data-step-log-status="${idx}"]`);
+      if (statusEl) {
+        statusEl.textContent = "";
+        const span = document.createElement("span");
+        if (st === "succeeded") {
+          span.className = "text-xs font-medium text-emerald-700 dark:text-emerald-400";
+          span.textContent = "Exit 0";
+        } else if (st === "failed") {
+          span.className = "text-xs font-medium text-rose-700 dark:text-rose-400";
+          span.textContent = `Exit ${stepData.exit_code !== null && stepData.exit_code !== undefined ? stepData.exit_code : "error"}`;
+        } else if (st === "running") {
+          span.className = "text-xs font-medium text-blue-700 dark:text-blue-400";
+          span.textContent = "Running...";
+        } else if (st === "waiting_confirmation") {
+          span.className = "text-xs font-medium text-amber-700 dark:text-amber-400";
+          span.textContent = "Awaiting confirmation";
+        } else if (st === "canceled") {
+          span.className = "text-xs font-medium text-slate-500 dark:text-slate-400";
+          span.textContent = "Canceled";
+        } else if (st === "skipped") {
+          span.className = "text-xs font-medium text-slate-400 dark:text-slate-500";
+          span.textContent = "Skipped";
+        } else {
+          span.className = "text-xs font-medium text-amber-700 dark:text-amber-400";
+          span.textContent = "About to run";
+        }
+        statusEl.appendChild(span);
+      }
+
+      const noteEl = document.querySelector(`[data-step-log-note="${idx}"]`);
+      if (noteEl) {
+        if (stepData.action_note) {
+          noteEl.textContent = stepData.action_note;
+          noteEl.classList.remove("hidden");
+        } else {
+          noteEl.textContent = "";
+          noteEl.classList.add("hidden");
+        }
+      }
+
+      const actionsEl = document.querySelector(`[data-step-log-actions="${idx}"]`);
+      if (actionsEl && canOperateSteps) {
+        actionsEl.textContent = "";
+        let btns = [];
+        if (st === "waiting_confirmation" || st === "pending") {
+          btns = [
+            { key: "confirm", label: "Confirm", cls: "bg-blue-700 hover:bg-blue-800 text-white border border-blue-700" },
+            { key: "set_ok", label: "Set to OK", cls: "bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800" },
+            { key: "cancel", label: "Cancel", cls: "bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-700 dark:text-rose-400 border border-rose-300 dark:border-rose-800" },
+          ];
+        } else if (st === "running") {
+          btns = [
+            { key: "cancel", label: "Cancel", cls: "bg-white dark:bg-slate-900 hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-700 dark:text-rose-400 border border-rose-300 dark:border-rose-800" },
+          ];
+        } else if (st === "failed" || st === "canceled" || st === "skipped") {
+          btns = [
+            { key: "rerun", label: "Rerun", cls: "bg-white dark:bg-slate-900 hover:bg-blue-50 dark:hover:bg-blue-950/50 text-blue-700 dark:text-blue-400 border border-blue-300 dark:border-blue-800" },
+            { key: "set_ok", label: "Set to OK", cls: "bg-white dark:bg-slate-900 hover:bg-emerald-50 dark:hover:bg-emerald-950/50 text-emerald-700 dark:text-emerald-400 border border-emerald-300 dark:border-emerald-800" },
+          ];
+        } else if (st === "succeeded") {
+          btns = [
+            { key: "rerun", label: "Rerun", cls: "bg-white dark:bg-slate-900 hover:bg-slate-100 dark:hover:bg-slate-800 text-slate-700 dark:text-slate-200 border border-slate-300 dark:border-slate-700" },
+          ];
+        }
+        btns.forEach((b) => {
+          const btn = document.createElement("button");
+          btn.type = "button";
+          btn.textContent = b.label;
+          btn.className = `px-2 py-1 text-[11px] font-medium rounded-md whitespace-nowrap shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 ${b.cls}`;
+          btn.addEventListener("click", () => handleStepAction(idx, b.key, btn));
+          actionsEl.appendChild(btn);
+        });
+      }
+    }
+
+    async function handleStepAction(stepIndex, action, triggerBtn) {
+      if (!canOperateSteps) return;
+      const origText = triggerBtn ? triggerBtn.textContent : "";
+      if (triggerBtn) {
+        triggerBtn.disabled = true;
+        triggerBtn.textContent = "Working...";
+      }
+      try {
+        const res = await fetch(
+          `/api/executions/${encodeURIComponent(executionId)}/steps/${encodeURIComponent(stepIndex)}/action`,
+          {
+            method: "POST",
+            headers: {
+              "Content-Type": "application/json",
+              Accept: "application/json",
+              "X-CSRF-Token": csrfToken,
+            },
+            body: JSON.stringify({ action, csrf_token: csrfToken }),
+          }
+        );
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          throw new Error(data.detail || `Step action failed (HTTP ${res.status})`);
+        }
+
+        showStepActionFeedback(data.message || "Step updated.", false);
+        syncRunStatusUi(data.execution_status, data.error_message || "");
+        if (Array.isArray(data.steps)) {
+          data.steps.forEach(syncStepLogRowUi);
+        }
+        if (typeof window.renderPipelineStepsVisualizer === "function") {
+          window.renderPipelineStepsVisualizer(
+            document.getElementById("detail-steps-visualizer"),
+            document.getElementById("detail-steps-meta"),
+            {
+              status: data.execution_status || "running",
+              steps: data.steps || [],
+              pipeline_config_source: initialVisualizerData.pipeline_config_source,
+            },
+            getStepVisualizerOptions()
+          );
+        }
+
+        if (data.background_started) {
+          reloadOnStepFinish = true;
+          detailDone = false;
+          detailPaused = false;
+          if (detailTimer !== null) {
+            clearInterval(detailTimer);
+            detailTimer = null;
+          }
+          pollDetailStream().then(() => {
+            if (!detailDone && !detailPaused && detailTimer === null) {
+              detailTimer = setInterval(pollDetailStream, 300);
+            }
+          });
+        }
+      } catch (err) {
+        showStepActionFeedback(err.message || "Unable to complete step action.", true);
+        if (triggerBtn) {
+          triggerBtn.disabled = false;
+          triggerBtn.textContent = origText;
+        }
+      }
+    }
 
     function detailLineClass(streamType) {
       if (streamType === "stderr" || streamType === "error") return "text-rose-300";
@@ -650,8 +947,13 @@
           window.renderPipelineStepsVisualizer(
             document.getElementById("detail-steps-visualizer"),
             document.getElementById("detail-steps-meta"),
-            data
+            data,
+            getStepVisualizerOptions()
           );
+        }
+        syncRunStatusUi(data.status, data.error_message || "");
+        if (Array.isArray(data.steps)) {
+          data.steps.forEach(syncStepLogRowUi);
         }
         if (data.done) {
           detailDone = true;
@@ -665,7 +967,7 @@
               data.status === "succeeded" ? "text-emerald-700 dark:text-emerald-400" : "text-rose-700 dark:text-rose-400"
             }`;
           }
-          if (startedActive) {
+          if (reloadOnStepFinish) {
             setTimeout(() => window.location.reload(), 500);
           }
           return;
@@ -821,6 +1123,7 @@
       }
 
       if (typeof IntersectionObserver !== "undefined") {
+        const scrollRoot = document.getElementById("execution-sections-scroll");
         const observer = new IntersectionObserver(
           (entries) => {
             if (executionViewMode === "focus") return;
@@ -831,7 +1134,7 @@
               }
             }
           },
-          { rootMargin: "-20% 0px -65% 0px", threshold: 0.01 }
+          { root: scrollRoot || null, rootMargin: "-15% 0px -65% 0px", threshold: 0.01 }
         );
         document.querySelectorAll("[data-exec-section]").forEach((el) => observer.observe(el));
       }
@@ -843,7 +1146,8 @@
         window.renderPipelineStepsVisualizer(
           document.getElementById("detail-steps-visualizer"),
           document.getElementById("detail-steps-meta"),
-          initialVisualizerData
+          initialVisualizerData,
+          getStepVisualizerOptions()
         );
       }
       pollDetailStream().then(() => {

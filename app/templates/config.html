@@ -1,28 +1,23 @@
 {% extends "base.html" %}
 {% from "partials/brand_logo.html" import render_brand_logo %}
 
+{% block header_title %}Configuration &amp; Security{% endblock %}
+
 {% block header_action %}
   <a
     href="/"
-    class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+    class="px-3.5 py-1.5 text-xs sm:text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
   >
     Back to Executions
   </a>
 {% endblock %}
 
 {% block content %}
-  <div class="mb-5">
-    <h1 class="font-display text-2xl font-bold tracking-tight text-balance text-slate-900 dark:text-slate-100">Configuration &amp; Security</h1>
-    <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">
-      Manage branding, local users, LDAP directory authentication, GitLab webhooks, SSH keys, pipeline workers, and audit database storage.
-    </p>
-  </div>
-
-  <!-- Horizontal Section Switcher (Synced with Sidebar Tree) -->
+  <!-- Horizontal Section Switcher -->
   <nav
     id="config-section-tabs"
     aria-label="Configuration sections"
-    class="mb-6 flex items-center gap-1 p-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto"
+    class="shrink-0 flex items-center gap-1 p-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-x-auto"
   >
     {% set cfg_tabs = [
       ('branding', 'Branding & General'),
@@ -30,6 +25,7 @@
       ('webhook', 'Webhooks & Hooks'),
       ('ssh', 'SSH Keys'),
       ('pipeline', 'Pipeline & Workers'),
+      ('variables', 'Secrets & Variables'),
       ('storage', 'Storage & Logging'),
       ('yaml', 'YAML Inspector'),
       ('all', 'All Sections'),
@@ -47,12 +43,12 @@
   </nav>
 
   {% if notice %}
-    <div class="mb-6 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 rounded-xl p-4 text-sm text-emerald-800 dark:text-emerald-200">
+    <div class="shrink-0 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 rounded-xl px-4 py-2.5 text-sm text-emerald-800 dark:text-emerald-200">
       {{ notice }}
     </div>
   {% endif %}
   {% if error %}
-    <div class="mb-6 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-xl p-4 text-sm text-rose-800 dark:text-rose-200">
+    <div class="shrink-0 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-xl px-4 py-2.5 text-sm text-rose-800 dark:text-rose-200">
       {{ error }}
     </div>
   {% endif %}
@@ -63,7 +59,7 @@
     <input type="hidden" name="active_section" id="general_active_section" value="{{ active_section }}" />
   </form>
 
-  <div class="w-full space-y-6">
+  <div class="flex-1 min-h-0 overflow-y-auto pr-0.5 w-full space-y-5">
     <!-- SECTION: GENERAL & BRANDING -->
       <div data-config-section="branding" class="config-section-panel space-y-6">
         <section id="branding-logo-card" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6">
@@ -1067,19 +1063,6 @@
             </div>
 
             <div>
-              <label for="gitlab_ci_local_bin" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">gitlab-ci-local Binary (Optional)</label>
-              <input
-                id="gitlab_ci_local_bin"
-                name="gitlab_ci_local_bin"
-                form="general-config-form"
-                type="text"
-                placeholder="Auto-detect (node_modules / PATH)"
-                value="{{ config.pipeline.gitlab_ci_local_bin }}"
-                class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100"
-              />
-            </div>
-
-            <div>
               <label for="subdir_cwd_mode" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Subdirectory Working Dir</label>
               <select
                 id="subdir_cwd_mode"
@@ -1090,6 +1073,46 @@
                 <option value="repo_root" {% if config.pipeline.subdir_cwd_mode == 'repo_root' %}selected{% endif %}>Repository Root (GitLab Standard)</option>
                 <option value="file_dir" {% if config.pipeline.subdir_cwd_mode == 'file_dir' %}selected{% endif %}>Config File Directory</option>
               </select>
+            </div>
+
+            <div class="md:col-span-2 lg:col-span-3 pt-1">
+              <div class="flex flex-wrap items-center justify-between gap-2 mb-1">
+                <label for="gitlab_ci_local_bin" class="block text-xs font-medium text-slate-700 dark:text-slate-300">
+                  Path to <code class="font-mono">gitlab-ci-local</code>
+                </label>
+                <button
+                  type="button"
+                  onclick="document.getElementById('gitlab_ci_local_bin').value = ''; document.getElementById('gitlab_ci_local_bin').focus();"
+                  class="text-xs font-medium text-blue-700 dark:text-blue-400 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 rounded"
+                >
+                  Use Auto-Detect
+                </button>
+              </div>
+              <input
+                id="gitlab_ci_local_bin"
+                name="gitlab_ci_local_bin"
+                form="general-config-form"
+                type="text"
+                placeholder="/usr/local/bin/gitlab-ci-local (leave blank to auto-detect from node_modules / PATH)"
+                value="{{ config.pipeline.gitlab_ci_local_bin }}"
+                class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              />
+              <div class="mt-1.5 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 text-xs">
+                <span class="text-slate-500 dark:text-slate-400">
+                  Absolute path, path relative to app root, or command on <code class="font-mono">PATH</code>. Leave blank to auto-detect.
+                </span>
+                {% if gitlab_ci_local_status is defined %}
+                  {% if gitlab_ci_local_status.found %}
+                    <span class="font-mono text-emerald-700 dark:text-emerald-400 truncate max-w-full sm:max-w-md" title="{{ gitlab_ci_local_status.resolved_path }}">
+                      Active ({{ gitlab_ci_local_status.mode }}): {{ gitlab_ci_local_status.resolved_path }}
+                    </span>
+                  {% else %}
+                    <span class="font-mono text-rose-700 dark:text-rose-400 truncate max-w-full sm:max-w-md" title="{{ gitlab_ci_local_status.error }}">
+                      Not found: {{ gitlab_ci_local_status.error }}
+                    </span>
+                  {% endif %}
+                {% endif %}
+              </div>
             </div>
           </div>
 
@@ -1139,6 +1162,239 @@
               Save Pipeline Settings
             </button>
           </div>
+        </section>
+      </div>
+
+      <!-- SECTION: GLOBAL SECRETS & CUSTOM VARIABLES -->
+      <div data-config-section="variables" class="config-section-panel space-y-6">
+        <!-- Global Pipeline Secrets / Credentials -->
+        <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-slate-200 dark:border-slate-800">
+            <div>
+              <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Global Pipeline Secrets &amp; Credentials</h2>
+              <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Encrypted at rest in the database and injected into all <code class="font-mono">gitlab-ci-local</code> runs. Secret values are write-only and automatically scrubbed (<code class="font-mono">[MASKED]</code>) from logs, UI tables, and command previews.
+              </p>
+            </div>
+            <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400 shrink-0">{{ global_secrets | length }} secrets</span>
+          </div>
+
+          {% if is_global_admin %}
+            <form method="post" action="/config/variables/save" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="var_type" value="secret" />
+
+              <div class="md:col-span-3">
+                <label for="global_secret_name" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Secret Name</label>
+                <input
+                  id="global_secret_name"
+                  name="name"
+                  type="text"
+                  required
+                  maxlength="128"
+                  pattern="[A-Za-z_][A-Za-z0-9_]*"
+                  placeholder="DEPLOY_API_TOKEN"
+                  class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                />
+              </div>
+
+              <div class="md:col-span-4">
+                <label for="global_secret_value" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Secret Value (write-only, min 4 chars)</label>
+                <input
+                  id="global_secret_value"
+                  name="value"
+                  type="password"
+                  required
+                  minlength="4"
+                  autocomplete="new-password"
+                  placeholder="Enter credential or token..."
+                  class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                />
+              </div>
+
+              <div class="md:col-span-3">
+                <label for="global_secret_desc" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Description (optional)</label>
+                <input
+                  id="global_secret_desc"
+                  name="description"
+                  type="text"
+                  maxlength="255"
+                  placeholder="Registry token"
+                  class="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                />
+              </div>
+
+              <div class="md:col-span-2 flex justify-end">
+                <button
+                  type="submit"
+                  class="w-full px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  Save Secret
+                </button>
+              </div>
+            </form>
+          {% else %}
+            <div class="text-xs text-slate-500 dark:text-slate-400 bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-lg px-3.5 py-2.5">
+              Read-only view. Administrator privileges are required to add, rotate, or delete global secrets.
+            </div>
+          {% endif %}
+
+          {% if global_secrets %}
+            <div class="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-slate-500 dark:text-slate-400 font-medium">
+                    <th class="py-2.5 px-4">Key</th>
+                    <th class="py-2.5 px-4">Value</th>
+                    <th class="py-2.5 px-4">Description</th>
+                    <th class="py-2.5 px-4">Updated</th>
+                    {% if is_global_admin %}<th class="py-2.5 px-4 text-right">Action</th>{% endif %}
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+                  {% for item in global_secrets %}
+                    <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                      <td class="py-2.5 px-4 font-mono font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">{{ item.name }}</td>
+                      <td class="py-2.5 px-4 font-mono text-amber-800 dark:text-amber-300 whitespace-nowrap">
+                        <span class="px-2 py-0.5 bg-amber-50 dark:bg-amber-950/60 border border-amber-200 dark:border-amber-800 rounded-md">{{ item.masked_preview }}</span>
+                      </td>
+                      <td class="py-2.5 px-4 text-slate-600 dark:text-slate-400">{{ item.description or '—' }}</td>
+                      <td class="py-2.5 px-4 font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        {{ item.updated_by or 'admin' }} · {{ item.updated_at | ts_fmt }}
+                      </td>
+                      {% if is_global_admin %}
+                        <td class="py-2.5 px-4 text-right whitespace-nowrap">
+                          <form method="post" action="/config/variables/delete" class="inline">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                            <input type="hidden" name="name" value="{{ item.name }}" />
+                            <button type="submit" class="px-2.5 py-1 text-xs font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-md transition-colors">
+                              Delete
+                            </button>
+                          </form>
+                        </td>
+                      {% endif %}
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="text-xs text-slate-500 dark:text-slate-400 py-2">No global pipeline secrets configured yet.</div>
+          {% endif %}
+        </section>
+
+        <!-- Global Custom Variables -->
+        <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
+          <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-slate-200 dark:border-slate-800">
+            <div>
+              <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Global Custom Variables</h2>
+              <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Non-sensitive environment variables injected alongside credentials into pipeline jobs. Repository-level variables override matching global keys.
+              </p>
+            </div>
+            <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400 shrink-0">{{ global_custom_vars | length }} variables</span>
+          </div>
+
+          {% if is_global_admin %}
+            <form method="post" action="/config/variables/save" class="grid grid-cols-1 md:grid-cols-12 gap-3 items-end bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 rounded-xl p-4">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+              <input type="hidden" name="var_type" value="custom" />
+
+              <div class="md:col-span-3">
+                <label for="global_custom_name" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Variable Name</label>
+                <input
+                  id="global_custom_name"
+                  name="name"
+                  type="text"
+                  required
+                  maxlength="128"
+                  pattern="[A-Za-z_][A-Za-z0-9_]*"
+                  placeholder="DEPLOY_REGION"
+                  class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                />
+              </div>
+
+              <div class="md:col-span-4">
+                <label for="global_custom_value" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Value</label>
+                <input
+                  id="global_custom_value"
+                  name="value"
+                  type="text"
+                  placeholder="eu-central-1"
+                  class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                />
+              </div>
+
+              <div class="md:col-span-3">
+                <label for="global_custom_desc" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Description (optional)</label>
+                <input
+                  id="global_custom_desc"
+                  name="description"
+                  type="text"
+                  maxlength="255"
+                  placeholder="Default target region"
+                  class="w-full px-3 py-2 text-xs bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                />
+              </div>
+
+              <div class="md:col-span-2 flex justify-end">
+                <button
+                  type="submit"
+                  class="w-full px-3.5 py-2 text-xs font-semibold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  Save Variable
+                </button>
+              </div>
+            </form>
+          {% endif %}
+
+          {% if global_custom_vars %}
+            <div class="overflow-x-auto border border-slate-200 dark:border-slate-800 rounded-xl">
+              <table class="w-full text-left border-collapse text-xs">
+                <thead>
+                  <tr class="border-b border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/60 text-slate-500 dark:text-slate-400 font-medium">
+                    <th class="py-2.5 px-4">Key</th>
+                    <th class="py-2.5 px-4">Value</th>
+                    <th class="py-2.5 px-4">Description</th>
+                    <th class="py-2.5 px-4">Updated</th>
+                    {% if is_global_admin %}<th class="py-2.5 px-4 text-right">Actions</th>{% endif %}
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-200 dark:divide-slate-800">
+                  {% for item in global_custom_vars %}
+                    <tr class="hover:bg-slate-50/70 dark:hover:bg-slate-800/40">
+                      <td class="py-2.5 px-4 font-mono font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">{{ item.name }}</td>
+                      <td class="py-2.5 px-4 font-mono text-slate-700 dark:text-slate-300 break-all">{{ item.value if item.value != '' else '""' }}</td>
+                      <td class="py-2.5 px-4 text-slate-600 dark:text-slate-400">{{ item.description or '—' }}</td>
+                      <td class="py-2.5 px-4 font-mono text-slate-500 dark:text-slate-400 whitespace-nowrap">
+                        {{ item.updated_by or 'admin' }} · {{ item.updated_at | ts_fmt }}
+                      </td>
+                      {% if is_global_admin %}
+                        <td class="py-2.5 px-4 text-right whitespace-nowrap space-x-1.5">
+                          <button
+                            type="button"
+                            onclick="prefillCustomVariableForm('global_custom', {{ item.name | tojson }}, {{ item.value | tojson }}, {{ item.description | tojson }})"
+                            class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors"
+                          >
+                            Edit
+                          </button>
+                          <form method="post" action="/config/variables/delete" class="inline">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+                            <input type="hidden" name="name" value="{{ item.name }}" />
+                            <button type="submit" class="px-2.5 py-1 text-xs font-medium text-rose-700 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-rose-200 dark:border-rose-900 rounded-md transition-colors">
+                              Delete
+                            </button>
+                          </form>
+                        </td>
+                      {% endif %}
+                    </tr>
+                  {% endfor %}
+                </tbody>
+              </table>
+            </div>
+          {% else %}
+            <div class="text-xs text-slate-500 dark:text-slate-400 py-2">No global custom variables configured yet.</div>
+          {% endif %}
         </section>
       </div>
 
@@ -1442,41 +1698,6 @@
         tab.classList.toggle("dark:hover:bg-slate-800", !isCurrent);
       });
 
-      document.querySelectorAll(".tree-node-btn").forEach((btn) => {
-        const list = (btn.getAttribute("data-tree-sections") || "").split(",").filter(Boolean);
-        const isCurrent = list.includes(activeSectionState);
-        btn.classList.toggle("bg-slate-200/80", isCurrent);
-        btn.classList.toggle("dark:bg-slate-800", isCurrent);
-        btn.classList.toggle("text-slate-900", isCurrent);
-        btn.classList.toggle("dark:text-white", isCurrent);
-        btn.classList.toggle("text-slate-700", !isCurrent);
-        btn.classList.toggle("dark:text-slate-300", !isCurrent);
-        btn.classList.toggle("hover:bg-slate-100", !isCurrent);
-        btn.classList.toggle("dark:hover:bg-slate-800", !isCurrent);
-      });
-
-      let matchedFirstForSection = false;
-      document.querySelectorAll(".tree-leaf-btn").forEach((btn) => {
-        const btnSec = btn.getAttribute("data-tree-section");
-        const btnAnchor = btn.getAttribute("data-anchor") || "";
-        let isCurrent = false;
-        if (btnSec === activeSectionState) {
-          if (anchorId) {
-            isCurrent = btnAnchor === anchorId;
-          } else if (!matchedFirstForSection) {
-            isCurrent = true;
-            matchedFirstForSection = true;
-          }
-        }
-        btn.classList.toggle("bg-blue-50", isCurrent);
-        btn.classList.toggle("dark:bg-blue-950/60", isCurrent);
-        btn.classList.toggle("text-blue-800", isCurrent);
-        btn.classList.toggle("dark:text-blue-300", isCurrent);
-        btn.classList.toggle("font-medium", isCurrent);
-        btn.classList.toggle("text-slate-600", !isCurrent);
-        btn.classList.toggle("dark:text-slate-400", !isCurrent);
-      });
-
       try {
         const url = new URL(window.location.href);
         url.searchParams.set("section", activeSectionState);
@@ -1640,6 +1861,18 @@
       lhEl.className = lhActive
         ? "font-mono font-semibold text-emerald-700 dark:text-emerald-400"
         : "font-mono font-semibold text-slate-400 dark:text-slate-500";
+    }
+
+    function prefillCustomVariableForm(prefix, name, value, description) {
+      const nameEl = document.getElementById(prefix + "_name");
+      const valEl = document.getElementById(prefix + "_value");
+      const descEl = document.getElementById(prefix + "_desc");
+      if (nameEl) nameEl.value = name || "";
+      if (valEl) {
+        valEl.value = value || "";
+        valEl.focus();
+      }
+      if (descEl) descEl.value = description || "";
     }
 
     document.addEventListener("DOMContentLoaded", () => {

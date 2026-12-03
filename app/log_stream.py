@@ -51,6 +51,18 @@ class ExecutionLogBroker:
                 self.init_stream(execution_id, status=status)
                 return
             state.status = status
+            if status in {"queued", "cloning", "running"}:
+                state.done = False
+
+    def reopen_stream(self, execution_id: str, status: str = "running") -> None:
+        """Re-activate a previously completed stream when a single step is confirmed or rerun."""
+        with self._lock:
+            state = self._streams.get(execution_id)
+            if state is None:
+                self.init_stream(execution_id, status=status)
+                return
+            state.status = status
+            state.done = False
 
     def set_steps(self, execution_id: str, steps: list[dict[str, Any]]) -> None:
         """Store the full step plan (completed, running, pending, skipped) for live visualization."""

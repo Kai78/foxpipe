@@ -26,6 +26,15 @@ function buildPythonEnv(): NodeJS.ProcessEnv {
 function stopStalePythonProcesses(): void {
   try {
     spawnSync('pkill', ['-TERM', '-f', '[r]un\\.py'], { stdio: 'ignore' });
+    const deadline = Date.now() + 4000;
+    while (Date.now() < deadline) {
+      const check = spawnSync('pgrep', ['-f', '[r]un\\.py'], { stdio: 'ignore' });
+      if (check.status !== 0) {
+        return;
+      }
+      Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, 100);
+    }
+    spawnSync('pkill', ['-KILL', '-f', '[r]un\\.py'], { stdio: 'ignore' });
   } catch {
     // ignore if pkill is unavailable or no matching process exists
   }

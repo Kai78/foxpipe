@@ -87,6 +87,86 @@
       loadingBar.classList.toggle("hidden", !isLoading);
     }
 
+    function syncActiveRepoCard() {
+      if (!repoId) return;
+      document.querySelectorAll("[data-repo-card]").forEach((card) => {
+        const isCurrent = card.getAttribute("data-repo-card") === repoId;
+        const isDefault = card.getAttribute("data-repo-default") === "1";
+        card.classList.toggle("ring-1", isCurrent);
+        card.classList.toggle("ring-blue-500/40", isCurrent);
+        card.classList.toggle("border-blue-500", isCurrent);
+        card.classList.toggle("dark:border-blue-500", isCurrent);
+        if (!isCurrent) {
+          card.classList.toggle("border-blue-400", isDefault);
+          card.classList.toggle("dark:border-blue-600", isDefault);
+          card.classList.toggle("border-slate-200", !isDefault);
+          card.classList.toggle("dark:border-slate-800", !isDefault);
+        } else {
+          card.classList.remove("border-slate-200", "dark:border-slate-800", "border-blue-400", "dark:border-blue-600");
+        }
+      });
+
+      document.querySelectorAll("[data-repo-files-btn]").forEach((btn) => {
+        const isCurrent = btn.getAttribute("data-repo-files-btn") === repoId;
+        btn.setAttribute("aria-pressed", isCurrent ? "true" : "false");
+        btn.classList.toggle("text-white", isCurrent);
+        btn.classList.toggle("bg-slate-900", isCurrent);
+        btn.classList.toggle("dark:bg-blue-600", isCurrent);
+        btn.classList.toggle("hover:bg-slate-800", isCurrent);
+        btn.classList.toggle("dark:hover:bg-blue-700", isCurrent);
+        btn.classList.toggle("text-slate-700", !isCurrent);
+        btn.classList.toggle("dark:text-slate-200", !isCurrent);
+        btn.classList.toggle("bg-white", !isCurrent);
+        btn.classList.toggle("dark:bg-slate-800", !isCurrent);
+        btn.classList.toggle("border", !isCurrent);
+        btn.classList.toggle("border-slate-300", !isCurrent);
+        btn.classList.toggle("dark:border-slate-700", !isCurrent);
+        btn.classList.toggle("hover:bg-slate-50", !isCurrent);
+        btn.classList.toggle("dark:hover:bg-slate-700", !isCurrent);
+      });
+    }
+
+    function clearOutputForSwitchOrError(keepTreeSection) {
+      lastEntries = [];
+      if (treeBody) treeBody.textContent = "";
+      if (treeEmpty) treeEmpty.classList.add("hidden");
+      if (treeSection && !keepTreeSection) treeSection.classList.add("hidden");
+      if (blobSection) {
+        blobSection.textContent = "";
+        blobSection.classList.add("hidden");
+      }
+      if (readmeSection) {
+        readmeSection.textContent = "";
+        readmeSection.classList.add("hidden");
+      }
+      renderCommitBar(null);
+      renderBreadcrumbs([], "");
+    }
+
+    function resetRepoContext(nextRepoId, nextRepoName) {
+      repoId = nextRepoId || "";
+      repoName = nextRepoName || repoId;
+      activeRef = "";
+      activePath = "";
+      currentFilter = "";
+      if (filterInput) {
+        filterInput.value = "";
+        filterInput.classList.remove("hidden");
+      }
+      if (refSelect) {
+        refSelect.textContent = "";
+        const opt = document.createElement("option");
+        opt.value = "";
+        opt.textContent = "Loading refs...";
+        refSelect.appendChild(opt);
+      }
+      if (openWorkspaceLink && repoId) {
+        openWorkspaceLink.href = `/repositories/${encodeURIComponent(repoId)}?tab=files`;
+      }
+      clearOutputForSwitchOrError(false);
+      syncActiveRepoCard();
+    }
+
     function updateBrowserUrl(pushHistory) {
       if (!syncHistory || !repoId) return;
       const params = new URLSearchParams();
@@ -354,16 +434,16 @@
       blobSection.classList.remove("hidden");
 
       const card = document.createElement("div");
-      card.className = "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden";
+      card.className = "flex-1 min-h-0 flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden";
 
       // Header bar
       const header = document.createElement("div");
-      header.className = "px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3";
+      header.className = "shrink-0 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2";
 
       const meta = document.createElement("div");
-      meta.className = "flex flex-wrap items-center gap-2.5 min-w-0";
+      meta.className = "flex flex-wrap items-center gap-2 min-w-0";
       const fileTitle = document.createElement("span");
-      fileTitle.className = "font-mono text-sm font-semibold text-slate-900 dark:text-slate-100 truncate";
+      fileTitle.className = "font-mono text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100 truncate";
       fileTitle.textContent = file.path || file.name;
       meta.appendChild(fileTitle);
 
@@ -401,15 +481,9 @@
           "px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-md transition-colors";
         copyBtn.textContent = "Copy";
         copyBtn.addEventListener("click", async () => {
-          try {
-            if (navigator.clipboard && navigator.clipboard.writeText) {
-              await navigator.clipboard.writeText(file.content || "");
-              copyBtn.textContent = "Copied";
-              setTimeout(() => {
-                copyBtn.textContent = "Copy";
-              }, 1500);
-            }
-          } catch (_err) {}
+          if (window.foxpipeCopyText) {
+            await window.foxpipeCopyText(file.content || "", copyBtn);
+          }
         });
         actions.appendChild(copyBtn);
       }
@@ -430,17 +504,17 @@
 
       if (file.truncated) {
         const truncNotice = document.createElement("div");
-        truncNotice.className = "px-5 py-2.5 bg-amber-50 dark:bg-amber-950/50 border-b border-amber-200 dark:border-amber-900 text-xs text-amber-800 dark:text-amber-200";
+        truncNotice.className = "shrink-0 px-4 py-2 bg-amber-50 dark:bg-amber-950/50 border-b border-amber-200 dark:border-amber-900 text-xs text-amber-800 dark:text-amber-200";
         truncNotice.textContent = "File exceeds preview limit (512 KB). Showing initial slice — use Download Raw for the full file.";
         card.appendChild(truncNotice);
       }
 
       const body = document.createElement("div");
       if (file.is_binary) {
-        body.className = "p-8 text-center text-sm text-slate-500 dark:text-slate-400";
+        body.className = "flex-1 min-h-0 flex items-center justify-center p-6 text-center text-sm text-slate-500 dark:text-slate-400";
         body.textContent = `Binary file (${file.size_human}). Preview unavailable — use Download Raw to inspect locally.`;
       } else {
-        body.className = "bg-slate-50 dark:bg-slate-950 p-5 overflow-x-auto max-h-[42rem] overflow-y-auto";
+        body.className = "flex-1 min-h-0 bg-slate-50 dark:bg-slate-950 p-4 overflow-auto";
         const pre = document.createElement("pre");
         pre.className = "font-mono text-xs leading-relaxed m-0";
         const code = document.createElement("code");
@@ -466,10 +540,10 @@
       readmeSection.classList.remove("hidden");
 
       const card = document.createElement("div");
-      card.className = "bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden";
+      card.className = "flex flex-col max-h-44 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden";
 
       const hdr = document.createElement("div");
-      hdr.className = "px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between";
+      hdr.className = "shrink-0 px-4 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between";
       const title = document.createElement("h3");
       title.className = "font-mono text-xs font-semibold text-slate-900 dark:text-slate-100";
       title.textContent = readme.name || "README";
@@ -483,7 +557,7 @@
       card.appendChild(hdr);
 
       const body = document.createElement("div");
-      body.className = "p-5 bg-slate-50/60 dark:bg-slate-950/60 overflow-x-auto max-h-96 overflow-y-auto";
+      body.className = "flex-1 min-h-0 p-3.5 bg-slate-50/60 dark:bg-slate-950/60 overflow-auto";
       const pre = document.createElement("pre");
       pre.className = "font-mono text-xs leading-relaxed text-slate-800 dark:text-slate-200 whitespace-pre-wrap m-0";
       pre.textContent = readme.content || "";
@@ -564,6 +638,7 @@
         applyTreePayload(payload, opts.pushHistory !== false);
       } catch (err) {
         if (err && err.name === "AbortError") return;
+        clearOutputForSwitchOrError(false);
         setError(err && err.message ? err.message : "Unable to load repository directory tree.");
       } finally {
         setLoading(false);
@@ -584,21 +659,27 @@
           (repos.find((r) => r.is_default) || {}).id ||
           "";
 
+        const hasCurrent = Boolean(repoId && repos.some((r) => r.id === repoId));
+        const targetRepo = hasCurrent
+          ? repos.find((r) => r.id === repoId)
+          : repos.find((r) => r.id === preferredDefaultId) || repos[0];
+
         repoSelect.textContent = "";
         for (const r of repos) {
           const opt = document.createElement("option");
           opt.value = r.id;
           opt.textContent = `${r.name} (${r.namespace || r.slug})${r.is_default ? " (Default)" : ""}`;
           opt.dataset.name = r.name;
-          if (r.id === repoId) opt.selected = true;
+          if (targetRepo && r.id === targetRepo.id) opt.selected = true;
           repoSelect.appendChild(opt);
         }
-        if (!repoId && repos[0]) {
-          const initialRepo = repos.find((r) => r.id === preferredDefaultId) || repos[0];
-          repoId = initialRepo.id;
-          repoName = initialRepo.name;
-          repoSelect.value = repoId;
+
+        if (!hasCurrent && targetRepo) {
+          resetRepoContext(targetRepo.id, targetRepo.name);
           navigate("", "", { pushHistory: false, clearFilter: true });
+        } else if (targetRepo) {
+          repoName = targetRepo.name;
+          syncActiveRepoCard();
         }
       } catch (_err) {}
     }
@@ -606,10 +687,9 @@
     if (repoSelect) {
       repoSelect.addEventListener("change", () => {
         const selectedOpt = repoSelect.options[repoSelect.selectedIndex];
-        repoId = repoSelect.value;
-        repoName = (selectedOpt && selectedOpt.dataset.name) || (selectedOpt && selectedOpt.textContent) || repoId;
-        activeRef = "";
-        activePath = "";
+        const nextId = repoSelect.value;
+        const nextName = (selectedOpt && selectedOpt.dataset.name) || (selectedOpt && selectedOpt.textContent) || nextId;
+        resetRepoContext(nextId, nextName);
         navigate("", "", { pushHistory: false, clearFilter: true });
       });
     }
@@ -642,6 +722,7 @@
         applyTreePayload(initialData, false);
       } catch (_err) {}
     } else if (repoId) {
+      syncActiveRepoCard();
       navigate(activeRef, activePath, { pushHistory: false });
     }
 
@@ -661,8 +742,7 @@
     return {
       selectRepository(nextRepoId, nextRepoName) {
         if (!nextRepoId) return;
-        repoId = nextRepoId;
-        repoName = nextRepoName || nextRepoId;
+        resetRepoContext(nextRepoId, nextRepoName);
         if (repoSelect) repoSelect.value = nextRepoId;
         navigate("", "", { pushHistory: false, clearFilter: true });
       },
