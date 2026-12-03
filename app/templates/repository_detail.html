@@ -36,8 +36,32 @@
 
 {% block content %}
   {% if notice %}
-    <div class="shrink-0 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 rounded-xl px-4 py-2.5 text-sm text-emerald-800 dark:text-emerald-200">
-      {{ notice }}
+    <div class="shrink-0 bg-emerald-50 dark:bg-emerald-950/50 border border-emerald-200 dark:border-emerald-900 rounded-xl px-4 py-2.5 text-sm text-emerald-800 dark:text-emerald-200 flex flex-wrap items-center justify-between gap-3">
+      <span>{{ notice }}</span>
+      {% if registered and can_maintain %}
+        <div class="flex flex-wrap items-center gap-2 shrink-0">
+          <a
+            href="/repositories/{{ repo.id }}?tab=webhooks"
+            class="px-3 py-1.5 text-xs font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap"
+          >
+            Configure Webhook
+          </a>
+          <a
+            href="/repositories/{{ repo.id }}?tab=config#ssh-overrides"
+            class="px-3 py-1.5 text-xs font-medium text-emerald-900 dark:text-emerald-100 bg-white dark:bg-slate-900 border border-emerald-300 dark:border-emerald-700 hover:bg-emerald-100/70 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap"
+          >
+            Configure Repo SSH Keys
+          </a>
+          {% if is_global_admin %}
+            <a
+              href="/config?section=ssh"
+              class="px-3 py-1.5 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-800 rounded-lg transition-colors whitespace-nowrap"
+            >
+              Global SSH Deploy Key
+            </a>
+          {% endif %}
+        </div>
+      {% endif %}
     </div>
   {% endif %}
   {% if error %}
@@ -127,6 +151,32 @@
                 Copy URL
               </button>
             </div>
+            {% if can_maintain %}
+              <div class="flex flex-wrap items-center gap-2 pt-1.5 border-t border-slate-200/70 dark:border-slate-800 font-sans">
+                <a
+                  href="/repositories/{{ repo.id }}?tab=webhooks"
+                  class="text-[11px] font-medium text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap"
+                >
+                  Configure Webhook
+                </a>
+                <span class="text-slate-300 dark:text-slate-700">·</span>
+                <a
+                  href="/repositories/{{ repo.id }}?tab=config#ssh-overrides"
+                  class="text-[11px] font-medium text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap"
+                >
+                  SSH Key Overrides
+                </a>
+                {% if is_global_admin %}
+                  <span class="text-slate-300 dark:text-slate-700">·</span>
+                  <a
+                    href="/config?section=ssh"
+                    class="text-[11px] font-medium text-blue-700 dark:text-blue-400 hover:underline whitespace-nowrap"
+                  >
+                    SSH Deploy Key
+                  </a>
+                {% endif %}
+              </div>
+            {% endif %}
           </div>
 
           <div class="grid grid-cols-3 gap-2 text-center border-t border-slate-100 dark:border-slate-800 pt-2">
@@ -1176,9 +1226,23 @@
         </section>
 
         <!-- SSH Overrides -->
-        <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
-          <div class="pb-3 border-b border-slate-200 dark:border-slate-800">
-            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">SSH &amp; Clone Overrides</h2>
+        <section id="ssh-overrides" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
+          <div class="pb-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">SSH &amp; Clone Overrides</h2>
+              <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
+                Effective key: <code class="font-mono">{{ effective_config.ssh.private_key_path }}</code>
+                ({% if ssh_status.private_key_exists %}Present · mode {{ ssh_status.permissions }}{% else %}Not generated yet{% endif %})
+              </p>
+            </div>
+            {% if is_global_admin %}
+              <a
+                href="/config?section=ssh"
+                class="px-3 py-1.5 text-xs font-medium text-blue-700 dark:text-blue-400 bg-blue-50 dark:bg-blue-950/50 border border-blue-200 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/50 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                Manage Global SSH Deploy Key &rarr;
+              </a>
+            {% endif %}
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">

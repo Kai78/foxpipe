@@ -33,6 +33,7 @@ from app.config import (
 from app.git_service import (
     _validate_git_ref,
     browse_repository,
+    get_ssh_key_status,
     read_repository_raw_file,
     remove_repository_mirror,
     resolve_repository_git_dir,
@@ -276,7 +277,8 @@ async def create_managed_repository_endpoint(
         get_logger().info("Managed repository '%s' (%s) created by '%s'.", repo.name, repo.slug, user.username)
         return RedirectResponse(
             url=f"/repositories/{repo.id}?tab=files&notice="
-            + quote_plus(f"Repository '{repo.name}' registered. Webhook endpoint: /webhook/gitlab/{repo.slug}"),
+            + quote_plus(f"Repository '{repo.name}' registered. Webhook endpoint: /webhook/gitlab/{repo.slug}")
+            + "&registered=1",
             status_code=status.HTTP_303_SEE_OTHER,
         )
     except Exception as exc:
@@ -328,7 +330,9 @@ async def import_sample_repository_endpoint(
     repository.create_managed_repository(repo)
     get_logger().info("Sample repository '%s' imported by '%s'.", repo.slug, user.username)
     return RedirectResponse(
-        url=f"/repositories/{repo.id}?tab=files&notice=" + quote_plus("Imported sample repository 'platform/demo-service'."),
+        url=f"/repositories/{repo.id}?tab=files&notice="
+        + quote_plus("Imported sample repository 'platform/demo-service'.")
+        + "&registered=1",
         status_code=status.HTTP_303_SEE_OTHER,
     )
 
@@ -348,6 +352,7 @@ async def repository_workspace_view(
     execution_id: str = "",
     notice: str = "",
     error: str = "",
+    registered: str = "",
 ) -> Response:
     """Render unified multi-tab repository workspace: Files, Executions, Statistics, Webhooks, Users, Config."""
     auth_check = _require_user(request)
@@ -516,6 +521,7 @@ async def repository_workspace_view(
     ]
 
     db_info = repository.get_database_info()
+    ssh_status = get_ssh_key_status(effective_config)
     return templates.TemplateResponse(
         request,
         "repository_detail.html",
@@ -574,6 +580,8 @@ async def repository_workspace_view(
             "repo_secrets": repo_secrets,
             "repo_custom_vars": repo_custom_vars,
             "inherited_global_vars": inherited_global_vars,
+            "ssh_status": ssh_status,
+            "registered": registered == "1",
             "notice": notice,
             "error": error,
             "db_info": db_info,

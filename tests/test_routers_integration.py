@@ -736,7 +736,13 @@ def test_repositories_router_all_routes_and_error_branches(tmp_path: Path, monke
             data={"csrf_token": csrf_admin, "name": "Alpha", "slug": "alpha", "git_url": str(bare), "is_default": "on"},
             follow_redirects=False,
         )
+        assert "&registered=1" in res_create.headers["location"]
         repo_id = res_create.headers["location"].split("/repositories/")[1].split("?")[0]
+        reg_page = client.get(res_create.headers["location"])
+        assert reg_page.status_code == 200
+        assert f'/repositories/{repo_id}?tab=webhooks' in reg_page.text
+        assert f'/repositories/{repo_id}?tab=config#ssh-overrides' in reg_page.text
+        assert '/config?section=ssh' in reg_page.text
         assert "already+exists" in client.post(
             "/repositories",
             data={"csrf_token": csrf_admin, "name": "Alpha2", "slug": "alpha", "git_url": str(bare)},

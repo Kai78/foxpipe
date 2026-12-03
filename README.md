@@ -143,16 +143,17 @@ Follow these steps to connect a GitLab project (GitLab.com or self-hosted GitLab
 
 While the global `/webhook/gitlab` endpoint works out of the box, registering each project in **Repositories** unlocks a dedicated webhook slug, per-repository secret, event filter, file explorer, custom variables/secrets, and user permissions:
 
-1. Open **Repositories** in `foxpipe` and click **Add Repository**.
+1. Open **Repositories** in `foxpipe` and click **Register Repository**.
 2. Fill in:
-   - **Name**: Display name for the project.
-   - **Slug**: URL-safe identifier used for `/webhook/gitlab/{repo_slug}` (auto-generated from the name if omitted).
-   - **Git Clone URL**: The repository SSH URL from GitLab (for example, `git@gitlab.example.com:group/my-service.git`).
+   - **Repository Name**: Display name for the project.
+   - **Slug (webhook path)**: URL-safe identifier used for `/webhook/gitlab/{repo_slug}` (auto-generated from the name if omitted).
+   - **Git Repository URL**: The repository SSH URL from GitLab (for example, `git@gitlab.example.com:group/my-service.git`).
    - **Default Branch**: Usually `main` or `master`.
-   - **Webhook Secret**: A dedicated shared secret for this repository (recommended).
-3. Click into the newly created repository to open its details, go to the **Webhooks** tab, and configure:
+   - **Webhook Secret Token**: A dedicated shared secret for this repository (recommended).
+3. After registering, `foxpipe` opens the repository workspace with direct links in the banner and sidebar to **Configure Webhook** (`/repositories/{id}?tab=webhooks`), **Configure Repo SSH Keys** (`/repositories/{id}?tab=config#ssh-overrides`), and **Global SSH Deploy Key** (`/config?section=ssh`).
+4. In the **Webhooks & Debugger** tab, configure:
    - **Allowed GitLab Events** via the dropdown (`Push Hook`, `Tag Push Hook`, `Merge Request Hook`, `System Hook`).
-   - **Allowed Repository Hosts** (for example, `gitlab.example.com`).
+   - **Allowed Git Hosts Override** (for example, `gitlab.example.com`).
    - **Listener Mode** (HTTP webhooks, local Git hooks, or both).
 
 ### 3. Configure the Webhook in GitLab
