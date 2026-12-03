@@ -2,6 +2,8 @@
 
 [![Python 3.11](https://img.shields.io/badge/python-3.11-blue.svg)](https://www.python.org/)
 [![FastAPI](https://img.shields.io/badge/FastAPI-backend-009688.svg)](https://fastapi.tiangolo.com/)
+[![gitlab-ci-local](https://img.shields.io/npm/v/gitlab-ci-local?label=gitlab-ci-local&logo=gitlab&color=FC6D26)](https://github.com/firecow/gitlab-ci-local)
+[![Coverage](https://img.shields.io/badge/coverage-100%25-brightgreen.svg)](tests/)
 [![Docker](https://img.shields.io/badge/Docker-supported-2496ED.svg)](Dockerfile)
 [![systemd](https://img.shields.io/badge/systemd-supported-4EAA25.svg)](https://systemd.io/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)

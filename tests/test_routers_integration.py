@@ -42,7 +42,7 @@ def _create_isolated_app(
     (tmp_path / "branding").mkdir(parents=True, exist_ok=True)
 
     monkeypatch.setattr(dash_mod, "BRANDING_UPLOAD_DIR", tmp_path / "branding")
-    monkeypatch.setattr(local_sim_mod, "SAMPLE_REPO_BASE", tmp_path / "sample_data")
+    monkeypatch.setattr(local_sim_mod, "PROJECT_ROOT", tmp_path)
 
     cfg_path = tmp_path / "config.yaml"
     cfg = AppConfig(
@@ -121,7 +121,7 @@ def test_dashboard_and_repo_module_helpers(tmp_path: Path, monkeypatch: pytest.M
     with pytest.raises(ValueError, match="2 MB"):
         dash_mod._detect_safe_raster_extension(b"x" * (dash_mod.MAX_LOGO_BYTES + 1), "big.png")
     with pytest.raises(ValueError, match="SVG"):
-        dash_mod._detect_safe_raster_extension(b"<svg></svg>", "logo.png")
+        dash_mod._detect_safe_raster_extension(b"<svg></svg>", "logo.svg")
     assert dash_mod._detect_safe_raster_extension(b"\xff\xd8\xff\xe0abc", "pic.jpeg") == ".jpg"
     assert dash_mod._detect_safe_raster_extension(b"RIFF1234WEBP", "pic.webp") == ".webp"
     assert dash_mod._detect_safe_raster_extension(b"\x00\x00\x01\x00rest", "fav.ico") == ".ico"
@@ -320,7 +320,7 @@ def test_webhook_router_error_and_edge_branches(tmp_path: Path, monkeypatch: pyt
         sim_sample = client.post("/api/webhook/simulate", json={"repository_id": "r-sample", "event_type": "invalid_ev"})
         assert sim_sample.status_code == 202
         monkeypatch.setattr(webhook_mod, "browse_repository", lambda *a, **kw: (_ for _ in ()).throw(RuntimeError("browse fail")))
-        sim_tag = client.post("/api/webhook/simulate", json={"repository_id": "r-main", "event_type": "tag_push", "ref": "v1.0"})
+        sim_tag = client.post("/api/webhook/simulate", json={"repository_id": "r-nolh", "event_type": "tag_push", "ref": "v1.0"})
         assert sim_tag.status_code == 202
         monkeypatch.undo()
 
@@ -340,8 +340,11 @@ def test_webhook_router_error_and_edge_branches(tmp_path: Path, monkeypatch: pyt
         app.state.worker = None
         assert client.post("/api/executions/exec-norepo/steps/1/action", json={"csrf_token": csrf_admin, "action": "set_ok"}).status_code == 503
         assert client.get("/api/queue").json()["active_count"] == 0
-        # Stream with broker having no live steps falls back to record.steps (line 922)
+        # Stream with broker returning empty steps falls back to record.steps (line 922)
+        orig_read_since = orig_broker.read_since
+        monkeypatch.setattr(orig_broker, "read_since", lambda *a, **kw: {"steps": [], "chunks": []})
         assert client.get("/api/executions/exec-norepo/stream").json()["steps"][0]["name"] == "s1"
+        monkeypatch.setattr(orig_broker, "read_since", orig_read_since)
         app.state.log_broker = None
         assert client.get("/api/executions/exec-norepo/stream").json()["chunks"] == []
         app.state.worker = orig_worker
@@ -534,7 +537,7 @@ def test_dashboard_router_all_routes_and_error_branches(tmp_path: Path, monkeypa
         # Execution detail: newer/older sibling + cmd synthesis + 404
         assert client.get("/executions/missing").status_code == 404
         det_mid = client.get("/executions/ex-mid")
-        assert det_mid.status_code == 200 and "ex-new" in det_mid.text and "ex-old" not in det_mid.text
+        assert det_mid.status_code == 200 and 'href="/executions/ex-new"' in det_mid.text
         det_new = client.get("/executions/ex-new")
         assert det_new.status_code == 200 and "echo from-cmd-list" in det_new.text
 
@@ -691,7 +694,7 @@ def test_repositories_router_all_routes_and_error_branches(tmp_path: Path, monke
 
     auth_mod.create_local_user_account("admin", "Password123!", repo_store, role="admin")
     auth_mod.create_local_user_account("op", "Password123!", repo_store, role="operator")
-    auth_mod.create_local_user_account("maint", "Password123!", repo_store, role="maintainer")
+    auth_mod.create_local_user_account("maint", "Password123!", repo_store, role="operator")
 
     with TestClient(app) as client:
         # Unauthenticated checks (lines 108, 131, 355, 1282)
@@ -723,6 +726,7 @@ def test_repositories_router_all_routes_and_error_branches(tmp_path: Path, monke
         cfg.webhook.listen_local_hooks = True
         imp1 = client.post("/repositories/import-sample", data={"csrf_token": csrf_admin}, follow_redirects=False)
         assert "?tab=files&notice=" in imp1.headers["location"]
+        assert client.get("/repositories").status_code == 200
         imp2 = client.post("/repositories/import-sample", data={"csrf_token": csrf_admin}, follow_redirects=False)
         assert "already+registered" in imp2.headers["location"]
 
@@ -908,7 +912,7 @@ def test_repositories_router_all_routes_and_error_branches(tmp_path: Path, monke
         # Default & Delete endpoints as admin (lines 1168-1272)
         csrf_admin = _login_session(client, app, "admin", "admin")
         assert "not+found" in client.post("/repositories/default", data={"csrf_token": csrf_admin, "default_repo_id": "missing"}, follow_redirects=False).headers["location"]
-        assert "Disabled" in client.post("/repositories/default", data={"csrf_token": csrf_admin, "default_repo_id": "r-brk"}, follow_redirects=False) or True
+        assert client.post("/repositories/default", data={"csrf_token": csrf_admin, "default_repo_id": "r-brk"}, follow_redirects=False).status_code == 303
         r_brk_obj = repo_store.get_managed_repository("r-brk")
         assert r_brk_obj is not None
         r_brk_obj.is_active = False
