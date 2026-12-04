@@ -6,6 +6,7 @@ import json
 import re
 import subprocess
 import uuid
+from pathlib import Path
 from typing import Any
 from urllib.parse import quote, quote_plus
 
@@ -23,9 +24,11 @@ from app.auth import (
     is_global_admin,
 )
 from app.config import (
+    PROJECT_ROOT,
     SUPPORTED_LISTENER_MODES,
     SUPPORTED_PIPELINE_EXECUTORS,
     SUPPORTED_SUBDIR_CWD_MODES,
+    AppConfig,
     apply_repository_config,
     describe_listener_mode,
     listener_flags_from_mode,
@@ -37,8 +40,12 @@ from app.git_service import (
     get_ssh_key_status,
     read_repository_raw_file,
     remove_repository_mirror,
+    remove_repository_ssh_key,
     resolve_repository_git_dir,
+    save_repository_ssh_key,
+    test_repository_connection,
     validate_repository_url,
+    validate_ssh_private_key_content,
 )
 from app.local_hooks import (
     build_local_hook_script,
@@ -108,6 +115,21 @@ def _format_repo_browse_error(exc: Exception) -> str:
             f"Details: {raw_msg}"
         )
     return raw_msg
+
+
+def _validate_repo_ssh_subpath(config: AppConfig, raw_path: str, label: str) -> str:
+    """Validate repository SSH key/known_hosts path inside project root or allowed data dir."""
+    cleaned = raw_path.strip()
+    if not cleaned:
+        raise ValueError(f"{label} cannot be empty.")
+    allowed_dir = config.resolve_path(config.database.allowed_dir).resolve()
+    candidate = Path(cleaned)
+    resolved = candidate.resolve() if candidate.is_absolute() else (PROJECT_ROOT / candidate).resolve()
+    if resolved.is_relative_to(allowed_dir):
+        if resolved.is_relative_to(PROJECT_ROOT):
+            return str(resolved.relative_to(PROJECT_ROOT))
+        return str(resolved)
+    return config.validate_project_subpath(cleaned, label)
 
 
 def _parse_csv(raw: str) -> list[str]:
@@ -257,6 +279,57 @@ async def repositories_list_view(
     )
 
 
+@router.post("/api/repositories/test-connection")
+async def api_test_repository_connection(
+    request: Request,
+    csrf_token: str = Form(...),
+    git_url: str = Form(...),
+    default_branch: str = Form("main"),
+    ssh_private_key: str = Form(""),
+    ssh_strict_host_key_checking: str = Form(""),
+) -> dict[str, Any]:
+    """Verify repository URL and optional SSH private key connectivity without saving anything."""
+    user = _require_post_auth_and_csrf(request, csrf_token)
+    config = request.app.state.config
+    repository = request.app.state.repository
+    if not is_global_admin(user, config, repository):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Only administrators can test repository connections.",
+        )
+
+    try:
+        result = test_repository_connection(
+            git_url=git_url,
+            config=config,
+            default_branch=default_branch,
+            ssh_private_key=ssh_private_key,
+            strict_host_key_checking=ssh_strict_host_key_checking,
+        )
+        get_logger().info(
+            "Repository connection test succeeded for '%s' by '%s' (branches=%d, custom_key=%s).",
+            result["git_url"],
+            user.username,
+            result["branch_count"],
+            result["used_custom_ssh_key"],
+        )
+        return result
+    except ValueError as exc:
+        raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except subprocess.TimeoutExpired as exc:
+        get_logger().warning("Repository connection test timed out for '%s': %s", git_url.strip(), exc)
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail=_format_repo_browse_error(exc),
+        ) from exc
+    except (RuntimeError, OSError) as exc:
+        get_logger().warning("Repository connection test failed for '%s': %s", git_url.strip(), exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=_format_repo_browse_error(exc),
+        ) from exc
+
+
 @router.post("/repositories")
 async def create_managed_repository_endpoint(
     request: Request,
@@ -269,8 +342,10 @@ async def create_managed_repository_endpoint(
     description: str = Form(""),
     webhook_secret: str = Form(""),
     is_default: str = Form(""),
+    ssh_private_key: str = Form(""),
+    ssh_strict_host_key_checking: str = Form(""),
 ) -> RedirectResponse:
-    """Create a new managed repository with dedicated settings, webhooks, users, and file browser."""
+    """Verify connectivity/SSH key first, then create a new managed repository."""
     user = _require_post_auth_and_csrf(request, csrf_token)
     config = request.app.state.config
     repository = request.app.state.repository
@@ -294,9 +369,29 @@ async def create_managed_repository_endpoint(
         validated_url = validate_repository_url(git_url, config)
         clean_branch = _validate_git_ref(default_branch) or "main"
         clean_ns = namespace.strip() or clean_slug
+        normalized_ssh_key = validate_ssh_private_key_content(ssh_private_key)
+        clean_strict = ssh_strict_host_key_checking.strip().lower()
+        if clean_strict not in {"accept-new", "yes", "no"}:
+            clean_strict = ""
+
+        # Enforce successful connection test before persisting repository or SSH key
+        test_repository_connection(
+            git_url=validated_url,
+            config=config,
+            default_branch=clean_branch,
+            ssh_private_key=normalized_ssh_key,
+            strict_host_key_checking=clean_strict,
+        )
+
+        repo_id = f"repo-{uuid.uuid4().hex[:8]}"
+        overrides: dict[str, Any] = {}
+        if normalized_ssh_key:
+            overrides["ssh_private_key_path"] = save_repository_ssh_key(repo_id, normalized_ssh_key, config)
+        if clean_strict:
+            overrides["ssh_strict_host_key_checking"] = clean_strict
 
         repo = ManagedRepository(
-            id=f"repo-{uuid.uuid4().hex[:8]}",
+            id=repo_id,
             slug=clean_slug,
             name=clean_name[:120],
             namespace=clean_ns[:200],
@@ -308,7 +403,7 @@ async def create_managed_repository_endpoint(
             webhook_secret=webhook_secret.strip(),
             allowed_events=[],
             allowed_repo_hosts=[],
-            config_overrides={},
+            config_overrides=overrides,
         )
         repository.create_managed_repository(repo)
         get_logger().info("Managed repository '%s' (%s) created by '%s'.", repo.name, repo.slug, user.username)
@@ -319,8 +414,9 @@ async def create_managed_repository_endpoint(
             status_code=status.HTTP_303_SEE_OTHER,
         )
     except Exception as exc:
+        msg = _format_repo_browse_error(exc) if isinstance(exc, (RuntimeError, subprocess.TimeoutExpired, OSError)) else str(exc)
         return RedirectResponse(
-            url="/repositories?error=" + quote_plus(str(exc)),
+            url="/repositories?error=" + quote_plus(msg),
             status_code=status.HTTP_303_SEE_OTHER,
         )
 
@@ -921,12 +1017,12 @@ async def save_repository_config_endpoint(
             overrides["default_scripts"] = parsed_scripts
 
         if ssh_private_key_path.strip():
-            overrides["ssh_private_key_path"] = config.validate_project_subpath(
-                ssh_private_key_path, "Repository SSH Private Key Path"
+            overrides["ssh_private_key_path"] = _validate_repo_ssh_subpath(
+                config, ssh_private_key_path, "Repository SSH Private Key Path"
             )
         if ssh_known_hosts_path.strip():
-            overrides["ssh_known_hosts_path"] = config.validate_project_subpath(
-                ssh_known_hosts_path, "Repository SSH Known Hosts Path"
+            overrides["ssh_known_hosts_path"] = _validate_repo_ssh_subpath(
+                config, ssh_known_hosts_path, "Repository SSH Known Hosts Path"
             )
         if ssh_strict_host_key_checking.strip().lower() in {"accept-new", "yes", "no"}:
             overrides["ssh_strict_host_key_checking"] = ssh_strict_host_key_checking.strip().lower()
@@ -1232,6 +1328,7 @@ async def delete_repository_endpoint(
         )
 
     remove_repository_mirror(repo.id, config)
+    remove_repository_ssh_key(repo.id, config)
     repository.delete_managed_repository(repo.id)
     get_logger().info("Managed repository '%s' (%s) deleted by '%s'.", repo.name, repo.slug, user.username)
     return RedirectResponse(

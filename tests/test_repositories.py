@@ -1174,7 +1174,9 @@ def test_pipeline_secrets_and_custom_variables_crud_rbac_and_encryption(tmp_path
 
 
 def test_private_repo_mirror_failure_returns_clean_error_instead_of_500(tmp_path: Path, monkeypatch) -> None:
-    """Private SSH repos registered before deploy keys are added must not raise 500 in HTML or /tree API."""
+    """Private SSH repos that fail mirror sync after registration must not raise 500 in HTML or /tree API."""
+    from app.models import ManagedRepository
+
     cfg_file = _write_test_config(tmp_path, auth_enabled=True)
     app = create_app(cfg_file)
 
@@ -1192,23 +1194,19 @@ def test_private_repo_mirror_failure_returns_clean_error_instead_of_500(tmp_path
 
     with TestClient(app) as client:
         _claim_admin(client)
-        repos_csrf = _extract_csrf(client.get("/repositories").text)
-
-        create_resp = client.post(
-            "/repositories",
-            data={
-                "csrf_token": repos_csrf,
-                "name": "Private SSH Repo",
-                "slug": "private-ssh-repo",
-                "namespace": "team/private-ssh-repo",
-                "git_url": "git@svrcai02.hs.coop.ch:team/private-ssh-repo.git",
-                "default_branch": "main",
-            },
-            follow_redirects=False,
+        repo_id = "repo-sshfail"
+        app.state.repository.create_managed_repository(
+            ManagedRepository(
+                id=repo_id,
+                slug="private-ssh-repo",
+                name="Private SSH Repo",
+                namespace="team/private-ssh-repo",
+                description="",
+                git_url="git@svrcai02.hs.coop.ch:team/private-ssh-repo.git",
+                default_branch="main",
+                is_active=True,
+            )
         )
-        assert create_resp.status_code == 303
-        loc = create_resp.headers["location"]
-        repo_id = loc.split("/repositories/", 1)[1].split("?", 1)[0]
 
         monkeypatch.setattr(repos_router, "browse_repository", _raise_ssh_auth_failure)
         monkeypatch.setattr(repos_router, "read_repository_raw_file", _raise_ssh_auth_failure)
@@ -1247,6 +1245,199 @@ def test_private_repo_mirror_failure_returns_clean_error_instead_of_500(tmp_path
         timeout_resp = client.get(f"/api/repositories/{repo_id}/tree", params={"ref": "main"})
         assert timeout_resp.status_code == 504
         assert "timed out after 30s" in timeout_resp.json()["detail"]
+
+
+def test_register_repository_ssh_key_and_connection_test_gate(tmp_path: Path, monkeypatch) -> None:
+    """Users can provide an SSH key during registration, test it, and failed tests never save the repository."""
+    import stat
+
+    import pytest
+    import app.git_service as git_service
+
+    bare_repo, _ = _create_bare_repo(tmp_path / "repos", "gated-ssh-svc", marker_text="ssh-gated-ok")
+    cfg_file = _write_test_config(tmp_path, auth_enabled=True)
+    app = create_app(cfg_file)
+
+    sample_private_key = (
+        "-----BEGIN OPENSSH PRIVATE KEY-----\n"
+        "b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAMwAAAAtzc2gtZW\n"
+        "QyNTUxOQAAACBTestFakeKeyMaterialOnlyForUnitTests00000000000000000000\n"
+        "-----END OPENSSH PRIVATE KEY-----"
+    )
+
+    # Pure key validation checks
+    with pytest.raises(ValueError, match="SSH public key"):
+        git_service.validate_ssh_private_key_content("ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI user@host")
+    with pytest.raises(ValueError, match="Passphrase-protected"):
+        git_service.validate_ssh_private_key_content(
+            "-----BEGIN RSA PRIVATE KEY-----\nProc-Type: 4,ENCRYPTED\nabc\n-----END RSA PRIVATE KEY-----"
+        )
+    with pytest.raises(ValueError, match="Invalid SSH private key format"):
+        git_service.validate_ssh_private_key_content("not-a-private-key")
+    assert git_service.validate_ssh_private_key_content(sample_private_key).endswith("\n")
+
+    with TestClient(app) as client:
+        _claim_admin(client)
+        repos_html = client.get("/repositories").text
+        assert 'id="create_repo_ssh_key"' in repos_html
+        assert 'id="test-repo-conn-btn"' in repos_html
+        assert 'id="create-repo-submit-btn"' in repos_html
+        csrf = _extract_csrf(repos_html)
+
+        # 1) Invalid SSH key fails /api/repositories/test-connection with 400 and creates nothing
+        bad_key_test = client.post(
+            "/api/repositories/test-connection",
+            data={
+                "csrf_token": csrf,
+                "git_url": "git@svrcai02.hs.coop.ch:team/private.git",
+                "default_branch": "main",
+                "ssh_private_key": "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAI public-key-oops",
+            },
+        )
+        assert bad_key_test.status_code == 400
+        assert "public key" in bad_key_test.json()["detail"]
+
+        # 2) Failing remote SSH auth returns 502 on test-connection AND prevents saving on POST /repositories
+        real_run = subprocess.run
+
+        def _mock_ssh_fail_run(cmd, *args, **kwargs):
+            if isinstance(cmd, list) and cmd[:2] == ["git", "ls-remote"]:
+                return subprocess.CompletedProcess(
+                    cmd,
+                    128,
+                    stdout="",
+                    stderr="git@svrcai02.hs.coop.ch: Permission denied (publickey,password,keyboard-interactive).",
+                )
+            return real_run(cmd, *args, **kwargs)
+
+        monkeypatch.setattr(git_service.subprocess, "run", _mock_ssh_fail_run)
+
+        fail_test = client.post(
+            "/api/repositories/test-connection",
+            data={
+                "csrf_token": csrf,
+                "git_url": "git@svrcai02.hs.coop.ch:team/private.git",
+                "default_branch": "main",
+                "ssh_private_key": sample_private_key,
+            },
+        )
+        assert fail_test.status_code == 502
+        assert "Git authentication failed" in fail_test.json()["detail"]
+
+        # Attempt direct POST /repositories while connection test fails -> rejected and NEVER saved
+        blocked_create = client.post(
+            "/repositories",
+            data={
+                "csrf_token": csrf,
+                "name": "Blocked SSH Repo",
+                "slug": "blocked-ssh-repo",
+                "git_url": "git@svrcai02.hs.coop.ch:team/private.git",
+                "default_branch": "main",
+                "ssh_private_key": sample_private_key,
+            },
+            follow_redirects=False,
+        )
+        assert blocked_create.status_code == 303
+        assert "error=" in blocked_create.headers["location"]
+        assert app.state.repository.get_managed_repository_by_slug("blocked-ssh-repo") is None
+        keys_dir = tmp_path / "data" / "repo_keys"
+        assert not keys_dir.exists() or list(keys_dir.iterdir()) == []
+
+        # 3) When SSH auth succeeds: test-connection returns 200 and POST /repositories saves repo + 0600 key
+        captured_ssh_envs: list[str] = []
+
+        def _mock_ssh_ok_run(cmd, *args, **kwargs):
+            if isinstance(cmd, list) and cmd[:2] == ["git", "ls-remote"]:
+                env = kwargs.get("env") or {}
+                captured_ssh_envs.append(env.get("GIT_SSH_COMMAND", ""))
+                return subprocess.CompletedProcess(
+                    cmd,
+                    0,
+                    stdout="1111111111111111111111111111111111111111\trefs/heads/main\n"
+                    "2222222222222222222222222222222222222222\trefs/heads/feature/ui\n",
+                    stderr="",
+                )
+            return real_run(cmd, *args, **kwargs)
+
+        monkeypatch.setattr(git_service.subprocess, "run", _mock_ssh_ok_run)
+
+        ok_test = client.post(
+            "/api/repositories/test-connection",
+            data={
+                "csrf_token": csrf,
+                "git_url": "git@svrcai02.hs.coop.ch:team/private.git",
+                "default_branch": "main",
+                "ssh_private_key": sample_private_key,
+                "ssh_strict_host_key_checking": "accept-new",
+            },
+        )
+        assert ok_test.status_code == 200
+        ok_data = ok_test.json()
+        assert ok_data["ok"] is True
+        assert ok_data["used_custom_ssh_key"] is True
+        assert ok_data["branch_count"] == 2
+        assert ok_data["default_branch_matched"] is True
+        assert "id_key" in captured_ssh_envs[-1]
+        # Verify key was NOT persisted during test-connection alone
+        assert app.state.repository.get_managed_repository_by_slug("private-verified") is None
+        assert not keys_dir.exists() or list(keys_dir.iterdir()) == []
+
+        # Now register repository -> succeeds and persists key file with 0600 mode
+        monkeypatch.undo()
+        ok_create = client.post(
+            "/repositories",
+            data={
+                "csrf_token": csrf,
+                "name": "Verified Repo",
+                "slug": "private-verified",
+                "namespace": "team/private-verified",
+                "git_url": f"file://{bare_repo}",
+                "default_branch": "main",
+                "ssh_private_key": sample_private_key,
+                "ssh_strict_host_key_checking": "accept-new",
+            },
+            follow_redirects=False,
+        )
+        assert ok_create.status_code == 303
+        assert "&registered=1" in ok_create.headers["location"]
+        repo_id = ok_create.headers["location"].split("/repositories/", 1)[1].split("?", 1)[0]
+
+        saved_repo = app.state.repository.get_managed_repository(repo_id)
+        assert saved_repo is not None
+        saved_key_path = Path(saved_repo.config_overrides["ssh_private_key_path"])
+        assert saved_key_path.is_file()
+        assert stat.S_IMODE(saved_key_path.stat().st_mode) == 0o600
+        assert "BEGIN OPENSSH PRIVATE KEY" in saved_key_path.read_text(encoding="utf-8")
+        assert saved_repo.config_overrides["ssh_strict_host_key_checking"] == "accept-new"
+
+        # Editing repository config later preserves the saved ssh_private_key_path cleanly
+        cfg_csrf = _extract_csrf(client.get(f"/repositories/{repo_id}?tab=config").text)
+        cfg_save = client.post(
+            f"/repositories/{repo_id}/config",
+            data={
+                "csrf_token": cfg_csrf,
+                "name": "Verified Repo Updated",
+                "slug": "private-verified",
+                "namespace": "team/private-verified",
+                "git_url": f"file://{bare_repo}",
+                "default_branch": "main",
+                "is_active": "on",
+                "ssh_private_key_path": str(saved_key_path),
+            },
+            follow_redirects=False,
+        )
+        assert cfg_save.status_code == 303
+        assert "notice=" in cfg_save.headers["location"]
+
+        # Deleting repository wipes and removes its stored SSH key file
+        del_resp = client.post(
+            f"/repositories/{repo_id}/delete",
+            data={"csrf_token": csrf},
+            follow_redirects=False,
+        )
+        assert del_resp.status_code == 303
+        assert not saved_key_path.exists()
+
 
 
 

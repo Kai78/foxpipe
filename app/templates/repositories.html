@@ -263,14 +263,14 @@
       aria-modal="true"
       aria-labelledby="create-repo-modal-title"
     >
-      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-lg w-full p-6 shadow-lg max-h-[90vh] overflow-y-auto">
+      <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-2xl w-full p-5 sm:p-6 shadow-lg max-h-[90vh] overflow-y-auto">
         <div class="flex items-start justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
           <div>
             <h2 id="create-repo-modal-title" class="font-display text-base sm:text-lg lg:text-xl font-semibold text-slate-900 dark:text-slate-100">
               Register Repository
             </h2>
             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
-              Creates a repository workspace with its own webhook secret, CI overrides, users, and file browser.
+              Provide repository details and optional SSH deploy key, then test connectivity before creating the workspace.
             </p>
           </div>
           <button
@@ -285,8 +285,8 @@
           </button>
         </div>
 
-        <form method="post" action="/repositories" class="mt-4 space-y-4">
-          <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
+        <form id="create-repo-form" method="post" action="/repositories" onsubmit="return handleCreateRepoSubmit(event)" class="mt-4 space-y-4">
+          <input type="hidden" id="create_repo_csrf" name="csrf_token" value="{{ csrf_token }}" />
 
           <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div>
@@ -348,27 +348,111 @@
             />
           </div>
 
-          <div>
-            <label for="create_repo_secret" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Webhook Secret Token (optional)</label>
-            <input
-              id="create_repo_secret"
-              name="webhook_secret"
-              type="password"
-              autocomplete="new-password"
-              placeholder="Dedicated X-Gitlab-Token for /webhook/gitlab/{slug}"
-              class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-            />
+          <!-- SSH Private Key & Live Connection Verification -->
+          <div class="p-3.5 rounded-xl bg-slate-50/90 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 space-y-3">
+            <div class="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <label for="create_repo_ssh_key" class="block text-xs font-semibold text-slate-800 dark:text-slate-200">
+                  SSH Private Key (optional for HTTPS / local / global key)
+                </label>
+                <p class="text-[11px] text-slate-500 dark:text-slate-400">
+                  Paste an unencrypted PEM/OpenSSH private key or load a key file for private SSH repositories.
+                </p>
+              </div>
+              <div class="flex items-center gap-2 shrink-0">
+                <input
+                  id="create_repo_ssh_key_file"
+                  type="file"
+                  class="hidden"
+                  onchange="loadCreateRepoKeyFile(this)"
+                />
+                <button
+                  type="button"
+                  onclick="document.getElementById('create_repo_ssh_key_file').click()"
+                  class="px-2.5 py-1 text-xs font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap"
+                >
+                  Load Key File
+                </button>
+                <button
+                  type="button"
+                  onclick="clearCreateRepoKey()"
+                  class="px-2.5 py-1 text-xs font-medium text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-lg transition-colors whitespace-nowrap"
+                >
+                  Clear
+                </button>
+              </div>
+            </div>
+
+            <textarea
+              id="create_repo_ssh_key"
+              name="ssh_private_key"
+              rows="4"
+              spellcheck="false"
+              autocomplete="off"
+              placeholder="-----BEGIN OPENSSH PRIVATE KEY-----&#10;...&#10;-----END OPENSSH PRIVATE KEY-----"
+              class="w-full px-3 py-2 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            ></textarea>
+
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-1">
+              <div class="flex items-center gap-2">
+                <label for="create_repo_ssh_strict" class="text-xs font-medium text-slate-600 dark:text-slate-400 whitespace-nowrap">
+                  Host Key Check
+                </label>
+                <select
+                  id="create_repo_ssh_strict"
+                  name="ssh_strict_host_key_checking"
+                  class="px-2.5 py-1.5 text-xs font-mono bg-white dark:bg-slate-900 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+                >
+                  <option value="">Inherit global</option>
+                  <option value="accept-new">accept-new</option>
+                  <option value="yes">yes</option>
+                  <option value="no">no</option>
+                </select>
+              </div>
+
+              <button
+                type="button"
+                id="test-repo-conn-btn"
+                onclick="testCreateRepoConnection()"
+                class="inline-flex items-center justify-center gap-1.5 px-3.5 py-1.5 text-xs font-semibold text-blue-700 dark:text-blue-300 bg-blue-50 dark:bg-blue-950/60 border border-blue-300 dark:border-blue-800 hover:bg-blue-100 dark:hover:bg-blue-900/60 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                <svg class="w-3.5 h-3.5 shrink-0" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24" aria-hidden="true">
+                  <path stroke-linecap="round" stroke-linejoin="round" d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
+                </svg>
+                <span id="test-repo-conn-label">Test Connection</span>
+              </button>
+            </div>
+
+            <div
+              id="create-repo-test-status"
+              role="status"
+              aria-live="polite"
+              class="hidden rounded-lg px-3 py-2 text-xs border break-words"
+            ></div>
           </div>
 
-          <div>
-            <label for="create_repo_desc" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Description (optional)</label>
-            <textarea
-              id="create_repo_desc"
-              name="description"
-              rows="2"
-              placeholder="Short summary of this service or pipeline scope..."
-              class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
-            ></textarea>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <div>
+              <label for="create_repo_secret" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Webhook Secret Token (optional)</label>
+              <input
+                id="create_repo_secret"
+                name="webhook_secret"
+                type="password"
+                autocomplete="new-password"
+                placeholder="X-Gitlab-Token for /webhook/gitlab/{slug}"
+                class="w-full px-3 py-2 text-sm font-mono bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              />
+            </div>
+            <div>
+              <label for="create_repo_desc" class="block text-xs font-medium text-slate-700 dark:text-slate-300 mb-1">Description (optional)</label>
+              <input
+                id="create_repo_desc"
+                name="description"
+                type="text"
+                placeholder="Short summary of this service or pipeline scope..."
+                class="w-full px-3 py-2 text-sm bg-white dark:bg-slate-950 border border-slate-300 dark:border-slate-700 rounded-lg text-slate-900 dark:text-slate-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+              />
+            </div>
           </div>
 
           <label class="inline-flex items-center gap-2 text-xs text-slate-700 dark:text-slate-300">
@@ -376,20 +460,27 @@
             <span>Set as default repository</span>
           </label>
 
-          <div class="pt-2 flex flex-wrap items-center justify-end gap-3">
-            <button
-              type="button"
-              onclick="closeCreateRepoModal()"
-              class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              Cancel
-            </button>
-            <button
-              type="submit"
-              class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-colors whitespace-nowrap shrink-0"
-            >
-              Create Repository
-            </button>
+          <div class="pt-3 border-t border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <span id="create-repo-gate-hint" class="text-xs text-slate-500 dark:text-slate-400">
+              Connection test must succeed before saving.
+            </span>
+            <div class="flex flex-wrap items-center justify-end gap-3 shrink-0">
+              <button
+                type="button"
+                onclick="closeCreateRepoModal()"
+                class="px-4 py-2 text-sm font-medium text-slate-700 dark:text-slate-200 bg-white dark:bg-slate-800 border border-slate-300 dark:border-slate-700 hover:bg-slate-50 dark:hover:bg-slate-700 rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                Cancel
+              </button>
+              <button
+                type="submit"
+                id="create-repo-submit-btn"
+                disabled
+                class="px-4 py-2 text-sm font-medium text-white bg-blue-700 hover:bg-blue-800 disabled:opacity-50 disabled:cursor-not-allowed rounded-lg transition-colors whitespace-nowrap shrink-0"
+              >
+                Create Repository
+              </button>
+            </div>
           </div>
         </form>
       </div>
@@ -399,11 +490,170 @@
 
 {% block scripts %}
   <script>
+    let createRepoConnectionVerified = false;
+
+    function setCreateRepoTestStatus(kind, message) {
+      const box = document.getElementById("create-repo-test-status");
+      if (!box) return;
+      box.className = "rounded-lg px-3 py-2 text-xs border break-words";
+      if (!message) {
+        box.textContent = "";
+        box.classList.add("hidden");
+        return;
+      }
+      if (kind === "success") {
+        box.classList.add(
+          "bg-emerald-50", "dark:bg-emerald-950/50",
+          "border-emerald-200", "dark:border-emerald-900",
+          "text-emerald-800", "dark:text-emerald-200"
+        );
+      } else if (kind === "error") {
+        box.classList.add(
+          "bg-rose-50", "dark:bg-rose-950/50",
+          "border-rose-200", "dark:border-rose-900",
+          "text-rose-800", "dark:text-rose-200"
+        );
+      } else if (kind === "warn") {
+        box.classList.add(
+          "bg-amber-50", "dark:bg-amber-950/50",
+          "border-amber-200", "dark:border-amber-900",
+          "text-amber-800", "dark:text-amber-200"
+        );
+      } else {
+        box.classList.add(
+          "bg-slate-100", "dark:bg-slate-900",
+          "border-slate-200", "dark:border-slate-700",
+          "text-slate-700", "dark:text-slate-300"
+        );
+      }
+      box.textContent = message;
+    }
+
+    function syncCreateRepoSubmitState() {
+      const submitBtn = document.getElementById("create-repo-submit-btn");
+      const hintEl = document.getElementById("create-repo-gate-hint");
+      if (submitBtn) {
+        submitBtn.disabled = !createRepoConnectionVerified;
+      }
+      if (hintEl) {
+        hintEl.textContent = createRepoConnectionVerified
+          ? "Connection verified. Ready to create repository."
+          : "Connection test must succeed before saving.";
+      }
+    }
+
+    function invalidateCreateRepoVerification(showPromptIfPreviouslyVerified) {
+      const wasVerified = createRepoConnectionVerified;
+      createRepoConnectionVerified = false;
+      syncCreateRepoSubmitState();
+      if (showPromptIfPreviouslyVerified && wasVerified) {
+        setCreateRepoTestStatus("warn", "Connection settings changed. Please click Test Connection again.");
+      }
+    }
+
+    function loadCreateRepoKeyFile(input) {
+      const file = input && input.files && input.files[0];
+      if (!file) return;
+      if (file.size > 65536) {
+        setCreateRepoTestStatus("error", "Selected key file is larger than 64 KB. Please select a valid SSH private key file.");
+        input.value = "";
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = function (ev) {
+        const keyInput = document.getElementById("create_repo_ssh_key");
+        if (keyInput) {
+          keyInput.value = String((ev && ev.target && ev.target.result) || "");
+          invalidateCreateRepoVerification(false);
+          setCreateRepoTestStatus("info", `Loaded key file '${file.name}'. Click Test Connection to verify access.`);
+        }
+        input.value = "";
+      };
+      reader.onerror = function () {
+        setCreateRepoTestStatus("error", "Unable to read the selected key file.");
+        input.value = "";
+      };
+      reader.readAsText(file);
+    }
+
+    function clearCreateRepoKey() {
+      const keyInput = document.getElementById("create_repo_ssh_key");
+      const fileInput = document.getElementById("create_repo_ssh_key_file");
+      if (keyInput) keyInput.value = "";
+      if (fileInput) fileInput.value = "";
+      invalidateCreateRepoVerification(true);
+    }
+
+    async function testCreateRepoConnection() {
+      const gitUrlEl = document.getElementById("create_repo_git_url");
+      const branchEl = document.getElementById("create_repo_branch");
+      const keyEl = document.getElementById("create_repo_ssh_key");
+      const strictEl = document.getElementById("create_repo_ssh_strict");
+      const csrfEl = document.getElementById("create_repo_csrf");
+      const testBtn = document.getElementById("test-repo-conn-btn");
+      const testLabel = document.getElementById("test-repo-conn-label");
+
+      const gitUrl = gitUrlEl ? gitUrlEl.value.trim() : "";
+      if (!gitUrl) {
+        setCreateRepoTestStatus("error", "Enter a Git Repository URL before testing the connection.");
+        if (gitUrlEl) gitUrlEl.focus();
+        return;
+      }
+
+      createRepoConnectionVerified = false;
+      syncCreateRepoSubmitState();
+      setCreateRepoTestStatus("info", "Testing Git connectivity and SSH authentication...");
+      if (testBtn) testBtn.disabled = true;
+      if (testLabel) testLabel.textContent = "Testing...";
+
+      try {
+        const body = new FormData();
+        body.set("csrf_token", csrfEl ? csrfEl.value : "");
+        body.set("git_url", gitUrl);
+        body.set("default_branch", branchEl ? branchEl.value.trim() : "main");
+        body.set("ssh_private_key", keyEl ? keyEl.value : "");
+        body.set("ssh_strict_host_key_checking", strictEl ? strictEl.value : "");
+
+        const res = await fetch("/api/repositories/test-connection", {
+          method: "POST",
+          body: body,
+          headers: { Accept: "application/json" },
+        });
+        const payload = await res.json().catch(() => ({}));
+        if (!res.ok || !payload.ok) {
+          createRepoConnectionVerified = false;
+          syncCreateRepoSubmitState();
+          setCreateRepoTestStatus("error", payload.detail || `Connection test failed (HTTP ${res.status}).`);
+          return;
+        }
+        createRepoConnectionVerified = true;
+        syncCreateRepoSubmitState();
+        setCreateRepoTestStatus("success", payload.message || "Connection verified! You can now create the repository.");
+      } catch (err) {
+        createRepoConnectionVerified = false;
+        syncCreateRepoSubmitState();
+        setCreateRepoTestStatus("error", (err && err.message) ? err.message : "Network error during connection test.");
+      } finally {
+        if (testBtn) testBtn.disabled = false;
+        if (testLabel) testLabel.textContent = "Test Connection";
+      }
+    }
+
+    function handleCreateRepoSubmit(ev) {
+      if (!createRepoConnectionVerified) {
+        if (ev) ev.preventDefault();
+        setCreateRepoTestStatus("error", "Run Test Connection and verify it succeeds before creating the repository.");
+        return false;
+      }
+      return true;
+    }
+
     function openCreateRepoModal() {
       const m = document.getElementById("create-repo-modal");
       if (m) {
         m.classList.remove("hidden");
         m.classList.add("flex");
+        syncCreateRepoSubmitState();
       }
     }
 
@@ -414,5 +664,20 @@
         m.classList.remove("flex");
       }
     }
+
+    document.addEventListener("DOMContentLoaded", function () {
+      ["create_repo_git_url", "create_repo_branch", "create_repo_ssh_key", "create_repo_ssh_strict"].forEach(function (id) {
+        const el = document.getElementById(id);
+        if (el) {
+          el.addEventListener("input", function () {
+            invalidateCreateRepoVerification(true);
+          });
+          el.addEventListener("change", function () {
+            invalidateCreateRepoVerification(true);
+          });
+        }
+      });
+      syncCreateRepoSubmitState();
+    });
   </script>
 {% endblock %}

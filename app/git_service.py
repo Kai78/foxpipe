@@ -15,13 +15,14 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import unquote, urlparse
 
-from app.config import AppConfig, apply_repository_config
+from app.config import PROJECT_ROOT, AppConfig, SSHConfig, apply_repository_config
 from app.logging_config import get_logger
 from app.models import ChangeType, GitLabContext, ManagedRepository
 
 SAFE_REF_PATTERN = re.compile(r"^[A-Za-z0-9._/\-]+$")
 SCP_SSH_PATTERN = re.compile(r"^([A-Za-z0-9._-]+)@([A-Za-z0-9._-]+):([A-Za-z0-9._/\-~]+)(?:\.git)?$")
 MAX_FILE_PREVIEW_BYTES = 512 * 1024
+MAX_SSH_KEY_BYTES = 64 * 1024
 
 
 @dataclass(slots=True)
@@ -80,9 +81,9 @@ def _check_host_allowlist(host: str, allowed_hosts: list[str]) -> None:
         raise ValueError(f"Repository host '{host}' is not in webhook.allowed_repo_hosts.")
 
 
-def build_git_ssh_command(config: AppConfig) -> str:
-    """Construct an explicit, safe GIT_SSH_COMMAND using the configured private key."""
-    key_path = config.resolve_path(config.ssh.private_key_path)
+def build_git_ssh_command(config: AppConfig, key_path_override: Path | None = None) -> str:
+    """Construct an explicit, safe GIT_SSH_COMMAND using the configured or provided private key."""
+    key_path = key_path_override if key_path_override is not None else config.resolve_path(config.ssh.private_key_path)
     known_hosts_path = config.resolve_path(config.ssh.known_hosts_path)
 
     ssh_args = ["ssh", "-o", "BatchMode=yes"]
@@ -107,6 +108,215 @@ def build_git_ssh_command(config: AppConfig) -> str:
         ssh_args.extend(["-o", "UserKnownHostsFile=/dev/null"])
 
     return " ".join(shlex.quote(arg) for arg in ssh_args)
+
+
+def validate_ssh_private_key_content(raw_key: str) -> str:
+    """Validate and normalize an unencrypted OpenSSH or PEM private key."""
+    cleaned = (raw_key or "").replace("\r\n", "\n").replace("\r", "\n").strip()
+    if not cleaned:
+        return ""
+    if "\x00" in cleaned:
+        raise ValueError("SSH private key contains invalid null bytes.")
+    if len(cleaned.encode("utf-8")) > MAX_SSH_KEY_BYTES:
+        raise ValueError("SSH private key exceeds maximum allowed size (64 KB).")
+
+    first_line = cleaned.splitlines()[0].strip() if cleaned.splitlines() else ""
+    if first_line.startswith(("ssh-ed25519 ", "ssh-rsa ", "ecdsa-sha2-", "ssh-dss ", "sk-ssh-")):
+        raise ValueError(
+            "The provided value looks like an SSH public key. "
+            "Paste the private key (starting with '-----BEGIN ... PRIVATE KEY-----')."
+        )
+
+    begin_match = re.search(r"-----BEGIN ([A-Z0-9 ]*PRIVATE KEY)-----", cleaned)
+    end_match = re.search(r"-----END ([A-Z0-9 ]*PRIVATE KEY)-----", cleaned)
+    if not begin_match or not end_match or begin_match.end() >= end_match.start():
+        raise ValueError(
+            "Invalid SSH private key format. Expected a PEM or OpenSSH private key block "
+            "('-----BEGIN ... PRIVATE KEY-----' to '-----END ... PRIVATE KEY-----')."
+        )
+
+    if begin_match.group(1) != end_match.group(1):
+        raise ValueError("SSH private key BEGIN and END headers do not match.")
+
+    if "ENCRYPTED PRIVATE KEY" in begin_match.group(1) or "Proc-Type: 4,ENCRYPTED" in cleaned:
+        raise ValueError(
+            "Passphrase-protected SSH private keys are not supported for automated CI/CD cloning. "
+            "Provide an unencrypted deploy key."
+        )
+
+    body = cleaned[begin_match.end() : end_match.start()].strip()
+    if not body:
+        raise ValueError("SSH private key body is empty.")
+
+    return cleaned + "\n"
+
+
+def _write_private_key_file(target_path: Path, normalized_key: str) -> None:
+    """Atomically write an SSH private key with strict 0600 permissions."""
+    fd = os.open(target_path, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    try:
+        os.write(fd, normalized_key.encode("utf-8"))
+    finally:
+        os.close(fd)
+    os.chmod(target_path, 0o600)
+
+
+def save_repository_ssh_key(repo_id: str, raw_key: str, config: AppConfig) -> str:
+    """Persist a validated per-repository SSH private key under <allowed_dir>/repo_keys/."""
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", repo_id or ""):
+        raise ValueError("Invalid repository identifier.")
+    normalized = validate_ssh_private_key_content(raw_key)
+    if not normalized:
+        raise ValueError("SSH private key cannot be empty.")
+
+    keys_dir = (config.resolve_path(config.database.allowed_dir) / "repo_keys").resolve()
+    keys_dir.mkdir(parents=True, exist_ok=True)
+    try:
+        os.chmod(keys_dir, 0o700)
+    except OSError:
+        pass
+
+    key_path = (keys_dir / f"{repo_id}_id").resolve()
+    if not key_path.is_relative_to(keys_dir):
+        raise ValueError("Repository SSH key path escaped allowed directory.")
+
+    _write_private_key_file(key_path, normalized)
+    if key_path.is_relative_to(PROJECT_ROOT):
+        return str(key_path.relative_to(PROJECT_ROOT))
+    return str(key_path)
+
+
+def remove_repository_ssh_key(repo_id: str, config: AppConfig) -> None:
+    """Securely wipe and remove a per-repository SSH private key when a repository is deleted."""
+    if not re.fullmatch(r"[A-Za-z0-9._-]+", repo_id or ""):
+        return
+    keys_dir = (config.resolve_path(config.database.allowed_dir) / "repo_keys").resolve()
+    key_path = (keys_dir / f"{repo_id}_id").resolve()
+    if key_path.is_relative_to(keys_dir) and key_path.is_file():
+        try:
+            size = key_path.stat().st_size
+            if 0 < size <= MAX_SSH_KEY_BYTES:
+                key_path.chmod(0o600)
+                key_path.write_bytes(b"\x00" * size)
+        except OSError:
+            pass
+        key_path.unlink(missing_ok=True)
+
+
+def test_repository_connection(
+    git_url: str,
+    config: AppConfig,
+    default_branch: str = "main",
+    ssh_private_key: str = "",
+    strict_host_key_checking: str = "",
+) -> dict[str, Any]:
+    """Verify live Git reachability and SSH/credential authentication before saving a repository."""
+    validated_url = validate_repository_url(git_url, config)
+    clean_branch = _validate_git_ref(default_branch) or "main"
+    normalized_key = validate_ssh_private_key_content(ssh_private_key)
+
+    strict = strict_host_key_checking.strip().lower() or config.ssh.strict_host_key_checking
+    if strict not in {"accept-new", "yes", "no"}:
+        strict = config.ssh.strict_host_key_checking
+
+    test_config = AppConfig(
+        config_path=config.config_path,
+        server=config.server,
+        webhook=config.webhook,
+        ssh=SSHConfig(
+            private_key_path=config.ssh.private_key_path,
+            known_hosts_path=config.ssh.known_hosts_path,
+            strict_host_key_checking=strict,
+            clone_timeout_seconds=config.ssh.clone_timeout_seconds,
+            clone_depth=config.ssh.clone_depth,
+        ),
+        pipeline=config.pipeline,
+        database=config.database,
+        logging=config.logging,
+        auth=config.auth,
+        branding=config.branding,
+    )
+
+    tmp_dir_obj: tempfile.TemporaryDirectory[str] | None = None
+    temp_key_path: Path | None = None
+    try:
+        if normalized_key:
+            tmp_dir_obj = tempfile.TemporaryDirectory(prefix="foxpipe_ssh_test_")
+            tmp_dir_path = Path(tmp_dir_obj.name)
+            try:
+                os.chmod(tmp_dir_path, 0o700)
+            except OSError:
+                pass
+            temp_key_path = tmp_dir_path / "id_key"
+            _write_private_key_file(temp_key_path, normalized_key)
+
+        env = os.environ.copy()
+        env["GIT_TERMINAL_PROMPT"] = "0"
+        env["GIT_SSH_COMMAND"] = build_git_ssh_command(test_config, key_path_override=temp_key_path)
+
+        timeout_s = max(5, min(int(test_config.ssh.clone_timeout_seconds or 30), 30))
+        proc = subprocess.run(
+            ["git", "ls-remote", "--heads", "--tags", "--", validated_url],
+            env=env,
+            capture_output=True,
+            text=True,
+            timeout=timeout_s,
+            check=False,
+        )
+        if proc.returncode != 0:
+            err = proc.stderr.strip() or proc.stdout.strip() or "git ls-remote failed"
+            raise RuntimeError(f"Repository connection test failed: {err}")
+
+        branches: list[str] = []
+        tags: list[str] = []
+        for line in proc.stdout.splitlines():
+            parts = line.split("\t", 1)
+            if len(parts) != 2:
+                continue
+            ref_name = parts[1].strip()
+            if ref_name.startswith("refs/heads/"):
+                branches.append(ref_name.removeprefix("refs/heads/"))
+            elif ref_name.startswith("refs/tags/"):
+                tags.append(ref_name.removeprefix("refs/tags/"))
+
+        branch_matched = (len(branches) == 0) or (clean_branch in branches)
+        if not branches:
+            summary = "Connection verified! Remote repository is reachable (no branches pushed yet)."
+        elif branch_matched:
+            summary = (
+                f"Connection verified! Found {len(branches)} branch(es); "
+                f"default branch '{clean_branch}' exists."
+            )
+        else:
+            preview = ", ".join(branches[:4])
+            suffix = ", ..." if len(branches) > 4 else ""
+            summary = (
+                f"Connection verified ({len(branches)} branch(es) found: {preview}{suffix}), "
+                f"though default branch '{clean_branch}' was not found yet."
+            )
+
+        return {
+            "ok": True,
+            "git_url": validated_url,
+            "branches": branches[:20],
+            "branch_count": len(branches),
+            "tag_count": len(tags),
+            "default_branch": clean_branch,
+            "default_branch_matched": branch_matched,
+            "used_custom_ssh_key": bool(normalized_key),
+            "message": summary,
+        }
+    finally:
+        if temp_key_path is not None and temp_key_path.exists():
+            try:
+                size = temp_key_path.stat().st_size
+                if 0 < size <= MAX_SSH_KEY_BYTES:
+                    temp_key_path.chmod(0o600)
+                    temp_key_path.write_bytes(b"\x00" * size)
+            except OSError:
+                pass
+        if tmp_dir_obj is not None:
+            tmp_dir_obj.cleanup()
 
 
 def get_ssh_key_status(config: AppConfig) -> dict[str, str | bool]:
