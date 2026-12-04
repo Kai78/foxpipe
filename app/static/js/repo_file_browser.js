@@ -716,11 +716,15 @@
 
     // Hydrate from SSR payload if embedded, or fetch live from backend API
     const ssrScript = el("ssr-payload");
+    const hasSsrError = root.dataset.ssrError === "1";
     if (ssrScript && ssrScript.textContent && ssrScript.textContent.trim()) {
       try {
         const initialData = JSON.parse(ssrScript.textContent);
         applyTreePayload(initialData, false);
       } catch (_err) {}
+    } else if (hasSsrError) {
+      syncActiveRepoCard();
+      clearOutputForSwitchOrError(false);
     } else if (repoId) {
       syncActiveRepoCard();
       navigate(activeRef, activePath, { pushHistory: false });

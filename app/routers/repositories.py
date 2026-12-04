@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
 import uuid
 from typing import Any
 from urllib.parse import quote, quote_plus
@@ -71,6 +72,42 @@ def _slugify(raw: str) -> str:
     if len(cleaned) < 2:
         cleaned = f"repo-{uuid.uuid4().hex[:6]}"
     return cleaned[:64]
+
+
+def _format_repo_browse_error(exc: Exception) -> str:
+    """Turn low-level Git/SSH mirror failures into clear, actionable messages."""
+    if isinstance(exc, subprocess.TimeoutExpired):
+        timeout_val = getattr(exc, "timeout", None)
+        if timeout_val:
+            return f"Repository mirror sync timed out after {timeout_val}s while connecting to the remote Git server."
+        return "Repository mirror sync timed out while connecting to the remote Git server."
+
+    raw_msg = str(exc).strip() or "Unable to access repository mirror."
+    low = raw_msg.lower()
+    if "permission denied" in low or "publickey" in low or "authentication failed" in low:
+        return (
+            "Git authentication failed while accessing this repository. "
+            "Add Foxpipe's SSH deploy key (under Configuration -> SSH or this repository's Configuration -> SSH Overrides) "
+            f"on your Git server, then click Sync Refs. Details: {raw_msg}"
+        )
+    if "host key verification failed" in low:
+        return (
+            "SSH host key verification failed for the remote Git host. "
+            "Verify known_hosts or StrictHostKeyChecking in SSH configuration, then click Sync Refs. "
+            f"Details: {raw_msg}"
+        )
+    if (
+        "could not resolve hostname" in low
+        or "connection refused" in low
+        or "name or service not known" in low
+        or "could not read from remote repository" in low
+    ):
+        return (
+            "Unable to reach the remote Git repository. "
+            "Verify the Git URL, credentials, and network access, then click Sync Refs. "
+            f"Details: {raw_msg}"
+        )
+    return raw_msg
 
 
 def _parse_csv(raw: str) -> list[str]:
@@ -384,7 +421,8 @@ async def repository_workspace_view(
         try:
             tree_data = browse_repository(repo, config, ref=ref, subpath=path, force_refresh=False)
         except Exception as exc:
-            browse_error = str(exc)
+            get_logger().warning("Repository '%s' file browse failed: %s", repo.slug, exc)
+            browse_error = _format_repo_browse_error(exc)
 
     # Executions & summary counts
     summary_stats = repository.get_summary_stats(repository_id=repo.id)
@@ -690,6 +728,18 @@ async def download_repository_raw_file(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except subprocess.TimeoutExpired as exc:
+        get_logger().warning("Repository '%s' raw file download timed out: %s", repo.slug, exc)
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail=_format_repo_browse_error(exc),
+        ) from exc
+    except (RuntimeError, OSError) as exc:
+        get_logger().warning("Repository '%s' raw file download failed: %s", repo.slug, exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=_format_repo_browse_error(exc),
+        ) from exc
 
     safe_name = re.sub(r'[^A-Za-z0-9._-]', "_", filename) or "file"
     return Response(
@@ -731,8 +781,9 @@ async def sync_repository_mirror_endpoint(
             status_code=status.HTTP_303_SEE_OTHER,
         )
     except Exception as exc:
+        get_logger().warning("Repository '%s' mirror sync failed: %s", repo.slug, exc)
         return RedirectResponse(
-            url=f"/repositories/{repo.id}?tab=files{ref_q}{path_q}&error=" + quote_plus(str(exc)),
+            url=f"/repositories/{repo.id}?tab=files{ref_q}{path_q}&error=" + quote_plus(_format_repo_browse_error(exc)),
             status_code=status.HTTP_303_SEE_OTHER,
         )
 
@@ -1337,3 +1388,15 @@ async def api_browse_repository_tree(
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND, detail=str(exc)) from exc
     except ValueError as exc:
         raise HTTPException(status_code=status.HTTP_400_BAD_REQUEST, detail=str(exc)) from exc
+    except subprocess.TimeoutExpired as exc:
+        get_logger().warning("Repository '%s' tree API timed out: %s", repo.slug, exc)
+        raise HTTPException(
+            status_code=status.HTTP_504_GATEWAY_TIMEOUT,
+            detail=_format_repo_browse_error(exc),
+        ) from exc
+    except (RuntimeError, OSError) as exc:
+        get_logger().warning("Repository '%s' tree API failed: %s", repo.slug, exc)
+        raise HTTPException(
+            status_code=status.HTTP_502_BAD_GATEWAY,
+            detail=_format_repo_browse_error(exc),
+        ) from exc

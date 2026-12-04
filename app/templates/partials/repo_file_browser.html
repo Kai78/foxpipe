@@ -26,6 +26,7 @@
     data-initial-path="{{ active_path_val }}"
     data-sync-history="{{ '1' if sync_history else '0' }}"
     data-autoload-repos="{{ '1' if autoload_repos else '0' }}"
+    data-ssr-error="{{ '1' if browse_error else '0' }}"
     class="flex-1 min-h-0 flex flex-col gap-3"
   >
     {% if tree_data %}
@@ -185,7 +186,7 @@
     <section
       data-browser-role="tree-section"
       aria-label="Repository files and directories"
-      class="flex-1 min-h-[180px] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden {% if tree_data and tree_data.kind == 'blob' %}hidden{% endif %}"
+      class="flex-1 min-h-[180px] flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden {% if browse_error or (tree_data and tree_data.kind == 'blob') %}hidden{% endif %}"
     >
       <div class="flex-1 min-h-0 overflow-auto">
         <table class="w-full table-fixed text-left border-collapse">

@@ -1173,4 +1173,81 @@ def test_pipeline_secrets_and_custom_variables_crud_rbac_and_encryption(tmp_path
         ).status_code == 403
 
 
+def test_private_repo_mirror_failure_returns_clean_error_instead_of_500(tmp_path: Path, monkeypatch) -> None:
+    """Private SSH repos registered before deploy keys are added must not raise 500 in HTML or /tree API."""
+    cfg_file = _write_test_config(tmp_path, auth_enabled=True)
+    app = create_app(cfg_file)
+
+    import app.routers.repositories as repos_router
+
+    def _raise_ssh_auth_failure(*args, **kwargs):
+        raise RuntimeError(
+            "Unable to sync repository mirror: Cloning into bare repository '/tmp/repo.git'...\n"
+            "git@svrcai02.hs.coop.ch: Permission denied (publickey,password,keyboard-interactive).\n"
+            "fatal: Could not read from remote repository."
+        )
+
+    def _raise_timeout(*args, **kwargs):
+        raise subprocess.TimeoutExpired(cmd=["git", "clone", "--mirror"], timeout=30)
+
+    with TestClient(app) as client:
+        _claim_admin(client)
+        repos_csrf = _extract_csrf(client.get("/repositories").text)
+
+        create_resp = client.post(
+            "/repositories",
+            data={
+                "csrf_token": repos_csrf,
+                "name": "Private SSH Repo",
+                "slug": "private-ssh-repo",
+                "namespace": "team/private-ssh-repo",
+                "git_url": "git@svrcai02.hs.coop.ch:team/private-ssh-repo.git",
+                "default_branch": "main",
+            },
+            follow_redirects=False,
+        )
+        assert create_resp.status_code == 303
+        loc = create_resp.headers["location"]
+        repo_id = loc.split("/repositories/", 1)[1].split("?", 1)[0]
+
+        monkeypatch.setattr(repos_router, "browse_repository", _raise_ssh_auth_failure)
+        monkeypatch.setattr(repos_router, "read_repository_raw_file", _raise_ssh_auth_failure)
+        monkeypatch.setattr(repos_router, "resolve_repository_git_dir", _raise_ssh_auth_failure)
+
+        # SSR Files tab renders cleanly with actionable SSH guidance and marks data-ssr-error="1"
+        ws_resp = client.get(f"/repositories/{repo_id}", params={"tab": "files", "registered": "1"})
+        assert ws_resp.status_code == 200
+        assert 'data-ssr-error="1"' in ws_resp.text
+        assert "Git authentication failed while accessing this repository." in ws_resp.text
+        assert "Permission denied (publickey,password,keyboard-interactive)." in ws_resp.text
+
+        # Tree JSON API returns structured 502 instead of crashing with 500
+        tree_resp = client.get(f"/api/repositories/{repo_id}/tree", params={"ref": "main"})
+        assert tree_resp.status_code == 502
+        tree_err = tree_resp.json()
+        assert "Git authentication failed while accessing this repository." in tree_err["detail"]
+
+        # Raw download returns structured 502 instead of crashing with 500
+        raw_resp = client.get(f"/repositories/{repo_id}/raw", params={"ref": "main", "path": "README.md"})
+        assert raw_resp.status_code == 502
+        assert "Git authentication failed" in raw_resp.json()["detail"]
+
+        # Sync POST redirects cleanly with error message
+        sync_csrf = _extract_csrf(ws_resp.text)
+        sync_resp = client.post(
+            f"/repositories/{repo_id}/sync",
+            data={"csrf_token": sync_csrf, "ref": "main", "path": ""},
+            follow_redirects=False,
+        )
+        assert sync_resp.status_code == 303
+        assert "error=" in sync_resp.headers["location"]
+
+        # Timeout returns 504 Gateway Timeout with clean detail
+        monkeypatch.setattr(repos_router, "browse_repository", _raise_timeout)
+        timeout_resp = client.get(f"/api/repositories/{repo_id}/tree", params={"ref": "main"})
+        assert timeout_resp.status_code == 504
+        assert "timed out after 30s" in timeout_resp.json()["detail"]
+
+
+
 
