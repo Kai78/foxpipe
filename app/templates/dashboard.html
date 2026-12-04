@@ -76,7 +76,7 @@
   >
     <div class="px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
       <div class="flex items-center gap-3">
-        <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Execution Queue</h2>
+        <h2 class="font-display text-sm lg:text-base font-semibold text-slate-900 dark:text-slate-100">Execution Queue</h2>
         <span id="queue-summary-text" class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">
           {% if queue_snapshot is defined %}
             {{ queue_snapshot.active_count }}/{{ queue_snapshot.max_workers }} workers active · {{ queue_snapshot.queued_count }} queued
@@ -370,7 +370,7 @@
     {% else %}
       <div class="flex-1 flex flex-col items-center justify-center p-8 sm:p-10 text-center max-w-xl mx-auto">
         {% if has_active_filters %}
-          <h2 class="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">No matching pipeline executions</h2>
+          <h2 class="font-display text-base sm:text-lg lg:text-xl font-semibold text-slate-900 dark:text-slate-100">No matching pipeline executions</h2>
           <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">
             No executions matched the active status, repository, event, or search filters.
           </p>
@@ -383,7 +383,7 @@
             </a>
           </div>
         {% else %}
-          <h2 class="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">No pipeline executions recorded yet</h2>
+          <h2 class="font-display text-base sm:text-lg lg:text-xl font-semibold text-slate-900 dark:text-slate-100">No pipeline executions recorded yet</h2>
           <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">
             Point a GitLab project webhook to <code class="font-mono text-xs bg-slate-100 dark:bg-slate-800 px-1.5 py-0.5 rounded">POST /webhook/gitlab</code>
             for Push, Tag Push, or Merge Request events, or run an end-to-end local Git repository test below.
@@ -409,7 +409,7 @@
   <section id="live-log-panel" class="shrink-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden" aria-label="Real-Time Log Stream">
     <div class="px-4 sm:px-5 py-3 border-b border-slate-200 dark:border-slate-800 flex flex-col lg:flex-row lg:items-center lg:justify-between gap-2.5">
       <div class="flex items-center gap-3 min-w-0">
-        <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">Live Log Stream</h2>
+        <h2 class="font-display text-sm lg:text-base font-semibold text-slate-900 dark:text-slate-100 whitespace-nowrap">Live Log Stream</h2>
         <span id="stream-status-label" class="font-mono text-xs text-slate-500 dark:text-slate-400 whitespace-nowrap">
           {% if executions %}Idle{% else %}No executions{% endif %}
         </span>
@@ -532,7 +532,7 @@
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-md w-full p-6 shadow-lg max-h-[90vh] overflow-y-auto">
         <div class="flex items-start justify-between gap-4">
           <div>
-            <h2 id="modal-title" class="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
+            <h2 id="modal-title" class="font-display text-base sm:text-lg lg:text-xl font-semibold text-slate-900 dark:text-slate-100">
               Trigger Test Webhook
             </h2>
             <p class="mt-1 text-sm text-slate-600 dark:text-slate-400">

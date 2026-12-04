@@ -702,6 +702,7 @@ def build_gitlab_ci_local_command(
     state_dir: str = "",
     only_job_name: str = "",
     manual_job_names: list[str] | None = None,
+    include_needs: bool = False,
 ) -> list[str]:
     """Build the exact gitlab-ci-local CLI argument vector used to run a pipeline or single job."""
     cmd = [
@@ -719,6 +720,8 @@ def build_gitlab_ci_local_command(
         if cleaned_manual:
             cmd.extend(["--manual", cleaned_manual])
     if only_job_name.strip():
+        if include_needs:
+            cmd.append("--needs")
         cmd.append(only_job_name.strip())
     return cmd
 
@@ -1237,6 +1240,65 @@ def _execute_single_gcl_group(
     return group_results, False, err_msg
 
 
+def _job_requires_upstream_needs(
+    run_cwd: Path,
+    exec_file: str,
+    target_job: str,
+    gcl_bin: str,
+    merged_vars: dict[str, str],
+    exec_env: dict[str, str],
+    timeout_seconds: int,
+) -> bool:
+    """Return True if target_job declares explicit `needs` or `dependencies` requiring upstream jobs."""
+    ci_path = run_cwd / exec_file
+    raw_data: Any = None
+    try:
+        if ci_path.is_file():
+            raw_data = yaml.safe_load(ci_path.read_text(encoding="utf-8", errors="replace"))
+    except Exception:
+        raw_data = None
+
+    has_inheritance = False
+    if isinstance(raw_data, dict):
+        has_inheritance = "include" in raw_data
+        job_cfg = raw_data.get(target_job)
+        if isinstance(job_cfg, dict):
+            if job_cfg.get("needs") or job_cfg.get("dependencies"):
+                return True
+            if "extends" in job_cfg:
+                has_inheritance = True
+        elif target_job not in raw_data:
+            has_inheritance = True
+
+    if not has_inheritance:
+        return False
+
+    try:
+        proc = subprocess.run(
+            [
+                gcl_bin,
+                "--file",
+                exec_file,
+                "--list-json",
+                "--no-color",
+                *_build_variable_args(merged_vars),
+            ],
+            cwd=str(run_cwd),
+            env=exec_env,
+            capture_output=True,
+            text=True,
+            errors="replace",
+            timeout=max(10, min(60, int(timeout_seconds or 30))),
+        )
+        if proc.returncode == 0:
+            for item in _extract_json_array(proc.stdout):
+                if isinstance(item, dict) and str(item.get("name") or "").strip() == target_job:
+                    return bool(item.get("needs"))
+    except Exception:
+        pass
+    return False
+
+
 def execute_single_pipeline_step(
     workspace_dir: Path,
     step_dict: dict[str, Any],
@@ -1321,6 +1383,18 @@ def execute_single_pipeline_step(
     merged_vars.update(extra_vars)
     exec_env = _build_exec_env(run_cwd, gitlab_env, extra_vars)
 
+    include_needs = False
+    if not use_synthetic:
+        include_needs = _job_requires_upstream_needs(
+            run_cwd=run_cwd,
+            exec_file=exec_file,
+            target_job=target_job,
+            gcl_bin=gcl_bin,
+            merged_vars=merged_vars,
+            exec_env=exec_env,
+            timeout_seconds=config.pipeline.step_timeout_seconds,
+        )
+
     cmd = build_gitlab_ci_local_command(
         gcl_bin=gcl_bin,
         exec_file=exec_file,
@@ -1328,6 +1402,7 @@ def execute_single_pipeline_step(
         merged_vars=merged_vars,
         only_job_name=target_job,
         manual_job_names=manual_jobs,
+        include_needs=include_needs,
     )
     if on_command is not None:
         masked_cmd = mask_command_args(cmd, secret_keys=secret_keys, secret_values=secret_values)

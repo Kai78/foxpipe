@@ -1716,6 +1716,162 @@ auth:
         assert allowed.json()["step"]["status"] == "succeeded"
 
 
+def test_pipeline_step_rerun_with_needs_artifacts(tmp_path: Path) -> None:
+    """Rerunning a single step that declares `needs` restores upstream artifacts."""
+    import re
+    import subprocess
+
+    db_file = tmp_path / "data" / "needs_rerun.db"
+    log_file = tmp_path / "logs" / "needs_rerun.log"
+    work_base = tmp_path / "workspaces"
+    cfg_file = tmp_path / "config.yaml"
+    marker_file = tmp_path / "unit_tests_pass.flag"
+
+    bare_repo = tmp_path / "repos" / "demo-service.git"
+    work_seed = tmp_path / "seed"
+    bare_repo.parent.mkdir(parents=True, exist_ok=True)
+    subprocess.run(["git", "init", "--bare", str(bare_repo)], check=True, capture_output=True)
+    subprocess.run(["git", "clone", str(bare_repo), str(work_seed)], check=True, capture_output=True)
+    subprocess.run(["git", "config", "user.name", "CI"], cwd=str(work_seed), check=True)
+    subprocess.run(["git", "config", "user.email", "ci@example.com"], cwd=str(work_seed), check=True)
+    subprocess.run(["git", "checkout", "-B", "main"], cwd=str(work_seed), check=True)
+
+    (work_seed / ".gitlab-ci.yml").write_text(
+        f"""
+stages:
+  - prepare
+  - test
+
+verify_checkout:
+  stage: prepare
+  script:
+    - mkdir -p .ci-build
+    - echo "manifest_ok" > .ci-build/manifest.txt
+  artifacts:
+    paths:
+      - .ci-build/
+
+unit_tests:
+  stage: test
+  needs:
+    - verify_checkout
+  script:
+    - cat .ci-build/manifest.txt
+    - |
+      if [ ! -f "{marker_file}" ]; then
+        echo "UNIT_TESTS_FAIL_FIRST"
+        exit 1
+      fi
+      echo "UNIT_TESTS_RERUN_OK"
+""",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "add", "."], cwd=str(work_seed), check=True)
+    subprocess.run(["git", "commit", "-m", "Add needs artifact pipeline"], cwd=str(work_seed), check=True)
+    subprocess.run(["git", "push", "origin", "main"], cwd=str(work_seed), check=True)
+    sha = subprocess.check_output(["git", "rev-parse", "HEAD"], cwd=str(work_seed), text=True).strip()
+
+    cfg_file.write_text(
+        f"""
+server:
+  host: "127.0.0.1"
+  port: 8000
+  app_title: "Needs Rerun Test"
+webhook:
+  secret_token: "test-secret"
+  allowed_events: ["Push Hook"]
+  enable_local_simulator: true
+ssh:
+  private_key_path: "{tmp_path}/keys/id_ed25519"
+  strict_host_key_checking: "no"
+  clone_timeout_seconds: 30
+  clone_depth: 20
+pipeline:
+  temp_base_dir: "{work_base}"
+  repo_config_filename: ".gitlab-ci.yml"
+  step_timeout_seconds: 30
+  max_background_workers: 2
+  secure_cleanup: true
+database:
+  engine: "sqlite"
+  sqlite_path: "{db_file}"
+  allowed_dir: "{tmp_path}/data"
+  wal_mode: true
+logging:
+  log_file: "{log_file}"
+  level: "INFO"
+  max_bytes: 1048576
+  backup_count: 2
+auth:
+  enabled: false
+""",
+        encoding="utf-8",
+    )
+
+    app = create_app(cfg_file)
+    with TestClient(app) as client:
+        resp = client.post(
+            "/webhook/gitlab",
+            headers={"X-Gitlab-Event": "Push Hook", "X-Gitlab-Token": "test-secret"},
+            json={
+                "object_kind": "push",
+                "event_name": "push",
+                "ref": "refs/heads/main",
+                "checkout_sha": sha,
+                "after": sha,
+                "user_name": "Operator",
+                "user_username": "operator",
+                "user_email": "op@example.com",
+                "project": {
+                    "name": "demo-service",
+                    "path_with_namespace": "platform/demo-service",
+                    "git_ssh_url": f"file://{bare_repo}",
+                },
+            },
+        )
+        assert resp.status_code == 202
+        exec_id = resp.json()["execution_id"]
+
+        deadline = time.monotonic() + 25.0
+        detail = {}
+        while time.monotonic() < deadline:
+            detail = client.get(f"/api/executions/{exec_id}").json()
+            if detail["status"] in {"succeeded", "failed"}:
+                break
+            time.sleep(0.15)
+
+        assert detail["status"] == "failed"
+        assert [s["name"] for s in detail["steps"]] == ["verify_checkout", "unit_tests"]
+        assert detail["steps"][0]["status"] == "succeeded"
+        assert detail["steps"][1]["status"] == "failed"
+
+        html = client.get(f"/executions/{exec_id}").text
+        csrf_match = re.search(r'name="csrf_token"\s+value="([^"]+)"', html)
+        assert csrf_match is not None
+        csrf_token = csrf_match.group(1)
+
+        marker_file.write_text("pass\n", encoding="utf-8")
+        rerun_resp = client.post(
+            f"/api/executions/{exec_id}/steps/2/action",
+            json={"action": "rerun", "csrf_token": csrf_token},
+        )
+        assert rerun_resp.status_code == 202
+
+        deadline = time.monotonic() + 25.0
+        while time.monotonic() < deadline:
+            detail = client.get(f"/api/executions/{exec_id}").json()
+            if detail["status"] in {"succeeded", "failed"} and detail["steps"][1]["status"] in {"succeeded", "failed"}:
+                break
+            time.sleep(0.15)
+
+        assert detail["status"] == "succeeded"
+        assert detail["error_message"] == ""
+        assert detail["steps"][1]["status"] == "succeeded"
+        assert "manifest_ok" in detail["steps"][1]["stdout"]
+        assert "UNIT_TESTS_RERUN_OK" in detail["steps"][1]["stdout"]
+
+
+
 
 
 

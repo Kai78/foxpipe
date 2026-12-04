@@ -26,7 +26,7 @@
       rel="stylesheet"
     />
     <link rel="icon" type="image/png" href="/static/img/default_logo.png?v=2" />
-    <link rel="stylesheet" href="/static/css/styles.css?v=10" />
+    <link rel="stylesheet" href="/static/css/styles.css?v=11" />
     {% block head_extra %}{% endblock %}
   </head>
   <body class="h-full font-sans bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100 antialiased selection:bg-blue-100 selection:text-blue-900 dark:selection:bg-blue-900 dark:selection:text-blue-100 transition-colors duration-150 overflow-hidden">
@@ -43,10 +43,10 @@
         id="sidebar-nav"
         class="fixed inset-y-0 left-0 z-40 w-64 bg-white dark:bg-slate-900 border-r border-slate-200 dark:border-slate-800 flex flex-col min-h-0 overflow-hidden transform -translate-x-full transition-transform duration-200 lg:translate-x-0 lg:static lg:inset-auto lg:h-full lg:self-stretch lg:shrink-0"
       >
-        <div class="h-[4.5rem] px-5 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 gap-2 shrink-0">
+        <div class="min-h-[4rem] sm:min-h-[4.5rem] px-5 py-2 flex items-center justify-between border-b border-slate-200 dark:border-slate-800 gap-2 shrink-0">
           <a
             href="/"
-            class="flex items-center gap-3 min-w-0 font-display text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
+            class="flex items-center gap-3 min-w-0 font-display text-base sm:text-lg lg:text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 whitespace-nowrap rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600"
           >
             {{ render_brand_logo(branding, "w-14 h-14", 56) }}
             <span class="truncate">{{ branding.brand_name if branding else "foxpipe" }}</span>
@@ -180,8 +180,8 @@
 
       <!-- Main Content Shell -->
       <div class="flex-1 min-w-0 min-h-0 flex flex-col overflow-hidden">
-        <header class="h-[4.5rem] shrink-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between gap-3 sm:gap-5">
-          <div class="flex items-center gap-3 min-w-0">
+        <header class="min-h-[4rem] sm:min-h-[4.5rem] py-2 shrink-0 z-20 bg-white/95 dark:bg-slate-900/95 backdrop-blur-sm border-b border-slate-200 dark:border-slate-800 px-4 sm:px-6 flex items-center justify-between gap-2 sm:gap-5">
+          <div class="flex items-center gap-2.5 sm:gap-3 min-w-0">
             <button
               type="button"
               class="lg:hidden p-2 -ml-2 text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-600 shrink-0"
@@ -193,7 +193,7 @@
               </svg>
             </button>
             <div class="min-w-0 flex flex-col justify-center">
-              <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-[11px] leading-tight text-slate-500 dark:text-slate-400 min-w-0">
+              <nav aria-label="Breadcrumb" class="flex items-center gap-1.5 text-[10px] sm:text-[11px] lg:text-xs leading-tight text-slate-500 dark:text-slate-400 min-w-0">
                 {% for crumb in breadcrumbs %}
                   {% set crumb_label = crumb.label if crumb is mapping else crumb %}
                   {% set crumb_href = crumb.href if crumb is mapping else None %}
@@ -215,7 +215,7 @@
                   {% endif %}
                 {% endfor %}
               </nav>
-              <h1 class="mt-0.5 font-display text-base sm:text-lg font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
+              <h1 class="mt-0.5 font-display text-sm sm:text-lg lg:text-xl xl:text-2xl leading-tight font-bold tracking-tight text-slate-900 dark:text-slate-100 truncate">
                 {% block header_title %}{{ page_title }}{% endblock %}
               </h1>
             </div>
@@ -274,7 +274,7 @@
     >
       <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-3 shrink-0">
         <div class="min-w-0">
-          <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">Recent Activity</h2>
+          <h2 class="font-display text-sm sm:text-base font-semibold text-slate-900 dark:text-slate-100 truncate">Recent Activity</h2>
           <p class="text-xs text-slate-500 dark:text-slate-400 truncate">Last 10 webhook events received</p>
         </div>
         <div class="flex items-center gap-1 shrink-0">

@@ -79,7 +79,7 @@
     >
       <div class="shrink-0 px-4 py-3 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
         <div class="min-w-0">
-          <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100 truncate">{{ repo.name }}</h2>
+          <h2 class="font-display text-sm lg:text-base font-semibold text-slate-900 dark:text-slate-100 truncate">{{ repo.name }}</h2>
           <div class="text-[11px] font-mono text-slate-500 dark:text-slate-400 truncate">{{ repo.namespace }} · {{ repo.slug }}</div>
         </div>
         <div class="flex items-center gap-2 shrink-0">
@@ -218,7 +218,7 @@
   <!-- TAB: FILES -->
   {% if active_tab == 'files' %}
     <div class="shrink-0 flex items-center justify-between gap-2 pb-2 px-1">
-      <h3 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">File &amp; Directory Explorer</h3>
+      <h3 class="font-display text-sm lg:text-base font-semibold text-slate-900 dark:text-slate-100">File &amp; Directory Explorer</h3>
       <span class="text-xs font-mono text-slate-500 dark:text-slate-400">{{ repo.default_branch }}</span>
     </div>
     {{ render_repo_file_browser(
@@ -383,7 +383,7 @@
   {% elif active_tab == 'statistics' %}
     <div class="mb-5 flex flex-wrap items-center justify-between gap-3">
       <div>
-        <h2 class="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">Repository Pipeline Statistics</h2>
+        <h2 class="font-display text-base sm:text-lg lg:text-xl font-semibold text-slate-900 dark:text-slate-100">Repository Pipeline Statistics</h2>
         <p class="text-xs text-slate-500 dark:text-slate-400">Throughput, pass rate, runtime distribution, and contributor metrics scoped to {{ repo.name }}.</p>
       </div>
       <div class="inline-flex items-center gap-1 p-1 bg-slate-100 dark:bg-slate-800 rounded-lg" role="group" aria-label="Statistics timeframe">
@@ -432,7 +432,7 @@
         <section class="lg:col-span-2 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between">
           <div class="flex flex-wrap items-center justify-between gap-3 mb-5">
             <div>
-              <h3 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Daily Execution Volume</h3>
+              <h3 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Daily Execution Volume</h3>
               <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Peak {{ stats.daily_max }} runs/day</p>
             </div>
             <div class="flex items-center gap-4 text-xs text-slate-600 dark:text-slate-300">
@@ -462,7 +462,7 @@
 
         <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5 flex flex-col justify-between">
           <div class="mb-4">
-            <h3 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Status Distribution</h3>
+            <h3 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Status Distribution</h3>
             <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5">Outcome share for {{ repo.name }}</p>
           </div>
           <div class="flex items-center justify-center my-2">
@@ -499,7 +499,7 @@
 
       <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-          <h3 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100 mb-4">Webhook Event Breakdown</h3>
+          <h3 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4">Webhook Event Breakdown</h3>
           <div class="space-y-3.5">
             {% for ev in stats.event_breakdown %}
               <div>
@@ -516,7 +516,7 @@
         </section>
 
         <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-5">
-          <h3 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100 mb-4">Most Active Contributors</h3>
+          <h3 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100 mb-4">Most Active Contributors</h3>
           <div class="space-y-3.5">
             {% for u in stats.user_breakdown %}
               <div>
@@ -541,7 +541,7 @@
       <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6">
         <div class="pb-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Webhooks &amp; Local Hooks Configuration</h2>
+            <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Webhooks &amp; Local Hooks Configuration</h2>
             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Choose whether this repository accepts remote HTTP webhooks (<code class="font-mono">POST {{ repo_webhook_url }}</code>), local Git hooks (<code class="font-mono">POST {{ repo_local_hook_url }}</code>), or both.
             </p>
@@ -680,7 +680,7 @@
       <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
         <div class="pb-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
           <div class="min-w-0">
-            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Local Git Hooks Setup</h2>
+            <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Local Git Hooks Setup</h2>
             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Trigger pipelines automatically on local <code class="font-mono">git push</code> (<code class="font-mono">post-receive</code>) or <code class="font-mono">git commit</code> (<code class="font-mono">post-commit</code>) without external GitLab webhooks.
             </p>
@@ -771,7 +771,7 @@
         <div class="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
           <section class="lg:col-span-4 xl:col-span-3 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
             <div class="px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
-              <h3 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Repository Deliveries</h3>
+              <h3 class="font-display text-sm lg:text-base font-semibold text-slate-900 dark:text-slate-100">Repository Deliveries</h3>
               <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{{ executions | length }}</span>
             </div>
             <div class="max-h-[38rem] overflow-y-auto divide-y divide-slate-200 dark:divide-slate-800">
@@ -797,7 +797,7 @@
             {% if selected_webhook_record %}
               <div class="px-5 py-3.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
                 <div>
-                  <h3 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">
+                  <h3 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">
                     Raw JSON Payload · <span class="font-mono text-sm">{{ selected_webhook_record.id }}</span>
                   </h3>
                   <div class="text-xs font-mono text-slate-500 dark:text-slate-400">
@@ -846,7 +846,7 @@
       <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
         <div class="pb-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
           <div>
-            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Repository User Access</h2>
+            <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Repository User Access</h2>
             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Non-admin operators only see repositories explicitly assigned here. Global admins automatically have full access.
             </p>
@@ -939,7 +939,7 @@
         <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <!-- Assign Existing Local User -->
           <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
-            <h3 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Assign Existing Local User</h3>
+            <h3 class="font-display text-sm lg:text-base font-semibold text-slate-900 dark:text-slate-100">Assign Existing Local User</h3>
             {% if available_local_users %}
               <form method="post" action="/repositories/{{ repo.id }}/users/assign" class="space-y-4">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
@@ -987,7 +987,7 @@
 
           <!-- Create & Assign New Local User -->
           <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
-            <h3 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Create &amp; Assign Repository User</h3>
+            <h3 class="font-display text-sm lg:text-base font-semibold text-slate-900 dark:text-slate-100">Create &amp; Assign Repository User</h3>
             <form method="post" action="/repositories/{{ repo.id }}/users/assign" class="space-y-3">
               <input type="hidden" name="csrf_token" value="{{ csrf_token }}" />
               <input type="hidden" name="mode" value="create" />
@@ -1076,7 +1076,7 @@
         <!-- Metadata -->
         <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
           <div class="pb-3 border-b border-slate-200 dark:border-slate-800">
-            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Repository Identity</h2>
+            <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Repository Identity</h2>
           </div>
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
@@ -1121,7 +1121,7 @@
         <!-- Pipeline Overrides -->
         <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
           <div class="pb-3 border-b border-slate-200 dark:border-slate-800">
-            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Pipeline Configuration Overrides</h2>
+            <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Pipeline Configuration Overrides</h2>
             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Leave any field empty or set to Inherit to use the global <code class="font-mono">config.yaml</code> value.
             </p>
@@ -1235,7 +1235,7 @@
         <section id="ssh-overrides" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
           <div class="pb-3 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">SSH &amp; Clone Overrides</h2>
+              <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">SSH &amp; Clone Overrides</h2>
               <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 Effective key: <code class="font-mono">{{ effective_config.ssh.private_key_path }}</code>
                 ({% if ssh_status.private_key_exists %}Present · mode {{ ssh_status.permissions }}{% else %}Not generated yet{% endif %})
@@ -1328,7 +1328,7 @@
       {% if is_global_admin %}
         <section class="bg-white dark:bg-slate-900 border border-rose-200 dark:border-rose-900/70 rounded-xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div>
-            <h2 class="font-display text-base font-semibold text-rose-700 dark:text-rose-400">Delete Repository</h2>
+            <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-rose-700 dark:text-rose-400">Delete Repository</h2>
             <p class="mt-1 text-xs text-slate-600 dark:text-slate-400">
               Removes this repository registration, its user assignments, and cached Git mirror. Historical execution audit records remain archived.
             </p>
@@ -1370,7 +1370,7 @@
       <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-slate-200 dark:border-slate-800">
           <div>
-            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Repository Secrets &amp; Credentials</h2>
+            <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Repository Secrets &amp; Credentials</h2>
             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Encrypted credentials scoped to <span class="font-mono font-medium">{{ repo.name }}</span>. Values are write-only, override global keys with the same name, and are automatically replaced with <code class="font-mono">[MASKED]</code> in logs and audit records.
             </p>
@@ -1488,7 +1488,7 @@
       <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-slate-200 dark:border-slate-800">
           <div>
-            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Repository Custom Variables</h2>
+            <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Repository Custom Variables</h2>
             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Non-secret environment variables injected alongside credentials when pipelines run for <span class="font-mono font-medium">{{ repo.name }}</span>.
             </p>
@@ -1606,7 +1606,7 @@
       <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
         <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-3 border-b border-slate-200 dark:border-slate-800">
           <div>
-            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Inherited Global Secrets &amp; Variables</h2>
+            <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Inherited Global Secrets &amp; Variables</h2>
             <p class="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
               Global defaults configured by administrators. Defining the same key above overrides the global value for this repository.
             </p>

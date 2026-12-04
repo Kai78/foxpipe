@@ -61,7 +61,7 @@
   {% if stats.total == 0 %}
     <section class="flex-1 flex items-center justify-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 text-center">
       <div class="max-w-md mx-auto">
-        <h2 class="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">No executions in this timeframe</h2>
+        <h2 class="font-display text-base sm:text-lg lg:text-xl font-semibold text-slate-900 dark:text-slate-100">No executions in this timeframe</h2>
         <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">
           Trigger a GitLab webhook or run a local test execution from the Executions dashboard to populate visual statistics.
         </p>
@@ -131,7 +131,7 @@
       <section class="lg:col-span-5 min-h-[220px] xl:min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between overflow-hidden" aria-label="Daily Execution Volume">
         <div class="shrink-0 flex flex-wrap items-center justify-between gap-2 mb-2">
           <div>
-            <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Daily Execution Volume</h2>
+            <h2 class="font-display text-sm lg:text-base font-semibold text-slate-900 dark:text-slate-100">Daily Execution Volume</h2>
             <p class="text-[11px] text-slate-500 dark:text-slate-400">Peak {{ stats.daily_max }} runs/day</p>
           </div>
           <div class="flex items-center gap-3 text-[11px] text-slate-600 dark:text-slate-300">
@@ -178,7 +178,7 @@
       <!-- Status Distribution Donut & Breakdown (3 cols) -->
       <section class="lg:col-span-3 min-h-[220px] xl:min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col justify-between overflow-hidden" aria-label="Status Distribution">
         <div class="shrink-0 mb-2">
-          <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Status Distribution</h2>
+          <h2 class="font-display text-sm lg:text-base font-semibold text-slate-900 dark:text-slate-100">Status Distribution</h2>
           <p class="text-[11px] text-slate-500 dark:text-slate-400">Outcome share</p>
         </div>
 
@@ -228,7 +228,7 @@
       <!-- Webhook Event Breakdown (4 cols) -->
       <section class="lg:col-span-4 min-h-[200px] xl:min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col overflow-hidden" aria-label="Webhook Event Breakdown">
         <div class="shrink-0 mb-2.5">
-          <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Webhook Event Breakdown</h2>
+          <h2 class="font-display text-sm lg:text-base font-semibold text-slate-900 dark:text-slate-100">Webhook Event Breakdown</h2>
           <p class="text-[11px] text-slate-500 dark:text-slate-400">Volume and pass rate by GitLab event</p>
         </div>
         <div class="flex-1 min-h-0 overflow-y-auto space-y-3 pr-1">
@@ -251,7 +251,7 @@
       <!-- Duration Distribution (4 cols) -->
       <section class="lg:col-span-4 min-h-[200px] xl:min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-4 flex flex-col overflow-hidden" aria-label="Duration Distribution">
         <div class="shrink-0 mb-2.5">
-          <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Execution Duration Distribution</h2>
+          <h2 class="font-display text-sm lg:text-base font-semibold text-slate-900 dark:text-slate-100">Execution Duration Distribution</h2>
           <p class="text-[11px] text-slate-500 dark:text-slate-400">End-to-end runtime buckets</p>
         </div>
         <div class="flex-1 min-h-0 overflow-y-auto space-y-2.5 pr-1">
@@ -275,7 +275,7 @@
       <section class="lg:col-span-4 min-h-[200px] xl:min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col overflow-hidden" aria-label="Repository Activity">
         <div class="shrink-0 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div>
-            <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Top Repositories</h2>
+            <h2 class="font-display text-sm lg:text-base font-semibold text-slate-900 dark:text-slate-100">Top Repositories</h2>
             <p class="text-[11px] text-slate-500 dark:text-slate-400">Volume, pass rate &amp; avg runtime</p>
           </div>
           <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{{ stats.repo_breakdown | length }} shown</span>
@@ -301,7 +301,7 @@
       <section class="lg:col-span-4 min-h-[200px] xl:min-h-0 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl flex flex-col overflow-hidden" aria-label="Top Trigger Users">
         <div class="shrink-0 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
           <div>
-            <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Most Active Trigger Users</h2>
+            <h2 class="font-display text-sm lg:text-base font-semibold text-slate-900 dark:text-slate-100">Most Active Trigger Users</h2>
             <p class="text-[11px] text-slate-500 dark:text-slate-400">Pipelines initiated per author</p>
           </div>
           <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{{ stats.user_breakdown | length }} shown</span>

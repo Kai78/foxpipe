@@ -112,7 +112,7 @@
         class="lg:col-span-4 xl:col-span-3 min-h-0 max-h-[42vh] lg:max-h-none flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden"
       >
         <div class="shrink-0 px-4 py-3 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-          <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Received Deliveries</h2>
+          <h2 class="font-display text-sm lg:text-base font-semibold text-slate-900 dark:text-slate-100">Received Deliveries</h2>
           <span class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">{{ executions | length }} shown</span>
         </div>
 
@@ -182,7 +182,7 @@
                   <span aria-hidden="true">·</span>
                   <span class="tabular-nums">{{ selected_record.created_at | ts_fmt }}</span>
                 </div>
-                <h2 class="mt-0.5 font-display text-base font-semibold text-slate-900 dark:text-slate-100 truncate">
+                <h2 class="mt-0.5 font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100 truncate">
                   {{ selected_record.project_namespace or selected_record.project_name }}
                 </h2>
               </div>
@@ -268,7 +268,7 @@
           <section class="flex-1 min-h-[260px] lg:min-h-0 flex flex-col bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden" aria-label="Raw JSON Payload">
             <div class="shrink-0 px-4 py-2.5 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
               <div class="flex items-center gap-3 min-w-0">
-                <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Raw JSON Payload</h2>
+                <h2 class="font-display text-sm lg:text-base font-semibold text-slate-900 dark:text-slate-100">Raw JSON Payload</h2>
                 <span id="json-payload-stats" class="font-mono tabular-nums text-xs text-slate-500 dark:text-slate-400">
                   {{ payload_lines }} lines · {{ payload_bytes }} bytes
                 </span>
@@ -334,7 +334,7 @@
     <!-- Empty State -->
     <div class="flex-1 flex items-center justify-center bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 sm:p-12 text-center">
       <div class="max-w-xl mx-auto">
-        <h2 class="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
+        <h2 class="font-display text-base sm:text-lg lg:text-xl font-semibold text-slate-900 dark:text-slate-100">
           No GitLab webhook payloads captured yet
         </h2>
         <p class="mt-2 text-sm text-slate-500 dark:text-slate-400">

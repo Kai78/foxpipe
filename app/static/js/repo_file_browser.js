@@ -545,7 +545,7 @@
       const hdr = document.createElement("div");
       hdr.className = "shrink-0 px-4 py-2 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between";
       const title = document.createElement("h3");
-      title.className = "font-mono text-xs font-semibold text-slate-900 dark:text-slate-100";
+      title.className = "font-mono text-xs sm:text-sm font-semibold text-slate-900 dark:text-slate-100";
       title.textContent = readme.name || "README";
       const openBtn = document.createElement("button");
       openBtn.type = "button";

@@ -1035,3 +1035,132 @@ def test_pipeline_runner_execution_timeout_cancel_and_single_step(tmp_path: Path
     # step_results_to_dicts & _truncate_output (lines 1365, 1371)
     assert pipeline_runner.step_results_to_dicts([r_man])[0]["name"] == "job_x"
     assert "truncated" in pipeline_runner._truncate_output("x" * 40000, max_chars=100)
+
+
+def test_single_step_include_needs_detection(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    """Single-step execution adds `--needs` only when the target job declares `needs` or `dependencies`."""
+    from app import config as config_mod
+    from app import pipeline_runner
+    from app.pipeline_runner import PipelineStepResult
+
+    cfg = config_mod.AppConfig(config_path=tmp_path / "config.yaml")
+    ws = tmp_path / "ws_needs"
+    ws.mkdir()
+    (ws / ".gitlab-ci.yml").write_text(
+        """stages:
+  - build
+  - test
+
+prep_job:
+  stage: build
+  script:
+    - echo prep
+
+independent_job:
+  stage: test
+  script:
+    - echo solo
+
+needs_job:
+  stage: test
+  needs: ["prep_job"]
+  script:
+    - echo needs
+
+deps_job:
+  stage: test
+  dependencies: ["prep_job"]
+  script:
+    - echo deps
+
+.base_needs:
+  needs: ["prep_job"]
+
+inherited_job:
+  stage: test
+  extends: .base_needs
+  script:
+    - echo inherited
+""",
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "init", "-q"], cwd=str(ws), check=True)
+    subprocess.run(["git", "config", "user.name", "u"], cwd=str(ws), check=True)
+    subprocess.run(["git", "config", "user.email", "u@e.com"], cwd=str(ws), check=True)
+    subprocess.run(["git", "add", "-A"], cwd=str(ws), check=True)
+    subprocess.run(["git", "commit", "-m", "init"], cwd=str(ws), check=True)
+
+    cmd_without = pipeline_runner.build_gitlab_ci_local_command("gcl", ".gitlab-ci.yml", cfg, {}, only_job_name="independent_job")
+    assert "--needs" not in cmd_without and cmd_without[-1] == "independent_job"
+
+    cmd_with = pipeline_runner.build_gitlab_ci_local_command(
+        "gcl", ".gitlab-ci.yml", cfg, {}, only_job_name="needs_job", include_needs=True
+    )
+    assert cmd_with[-2:] == ["--needs", "needs_job"]
+
+    seen_cmds: list[list[str]] = []
+    monkeypatch.setattr(
+        pipeline_runner,
+        "_execute_single_gcl_group",
+        lambda **kw: (
+            seen_cmds.append(list(kw["cmd"]))
+            or [PipelineStepResult(step_index=1, name="ok", command="echo ok", exit_code=0, stdout="", stderr="", duration_ms=5, status="succeeded")],
+            True,
+            "",
+        ),
+    )
+
+    # Independent job -> no --needs
+    _, ok_ind, _ = pipeline_runner.execute_single_pipeline_step(
+        workspace_dir=ws,
+        step_dict={"step_index": 2, "name": "independent_job", "config_file": ".gitlab-ci.yml"},
+        gitlab_env={},
+        config=cfg,
+        execution_id="e-ind",
+    )
+    assert ok_ind is True
+    assert "--needs" not in seen_cmds[-1]
+
+    # Direct `needs:` -> --needs present
+    _, ok_needs, _ = pipeline_runner.execute_single_pipeline_step(
+        workspace_dir=ws,
+        step_dict={"step_index": 3, "name": "needs_job", "config_file": ".gitlab-ci.yml"},
+        gitlab_env={},
+        config=cfg,
+        execution_id="e-needs",
+    )
+    assert ok_needs is True
+    assert "--needs" in seen_cmds[-1]
+
+    # Direct `dependencies:` -> --needs present
+    _, ok_deps, _ = pipeline_runner.execute_single_pipeline_step(
+        workspace_dir=ws,
+        step_dict={"step_index": 4, "name": "deps_job", "config_file": ".gitlab-ci.yml"},
+        gitlab_env={},
+        config=cfg,
+        execution_id="e-deps",
+    )
+    assert ok_deps is True
+    assert "--needs" in seen_cmds[-1]
+
+    # Inherited `extends:` -> resolves via --list-json
+    orig_run = subprocess.run
+    monkeypatch.setattr(
+        subprocess,
+        "run",
+        lambda *a, **kw: subprocess.CompletedProcess(
+            a[0], 0, '[{"name": "inherited_job", "needs": [{"job": "prep_job"}]}]', ""
+        )
+        if "--list-json" in a[0]
+        else orig_run(*a, **kw),
+    )
+    _, ok_inh, _ = pipeline_runner.execute_single_pipeline_step(
+        workspace_dir=ws,
+        step_dict={"step_index": 5, "name": "inherited_job", "config_file": ".gitlab-ci.yml"},
+        gitlab_env={},
+        config=cfg,
+        execution_id="e-inh",
+    )
+    assert ok_inh is True
+    assert "--needs" in seen_cmds[-1]
+

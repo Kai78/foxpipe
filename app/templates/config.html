@@ -65,7 +65,7 @@
         <section id="branding-logo-card" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6">
           <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
             <div>
-              <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Branding &amp; Logo</h2>
+              <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Branding &amp; Logo</h2>
               <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 Customize the brand title, sign-in subtitle, and header/login logo. Leave logo fields blank to use the built-in default mark.
               </p>
@@ -154,7 +154,7 @@
 
         <section id="branding-app-card" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
           <div class="pb-3 border-b border-slate-200 dark:border-slate-800">
-            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Application Title &amp; Simulator</h2>
+            <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Application Title &amp; Simulator</h2>
             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Runtime title stored in <code class="font-mono">config.yaml</code> and local repository test simulator toggle.
             </p>
@@ -194,7 +194,7 @@
         <section id="security-users-card" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-6">
           <div class="pb-4 border-b border-slate-200 dark:border-slate-800 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
             <div>
-              <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Local Users &amp; Passwords</h2>
+              <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Local Users &amp; Passwords</h2>
               <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 Create and manage local dashboard accounts with salted <code class="font-mono">scrypt</code> password hashes stored in the audit database.
               </p>
@@ -519,7 +519,7 @@
         <section id="security-ldap-card" class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6">
           <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
             <div>
-              <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Authentication Policy &amp; LDAP Directory</h2>
+              <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Authentication Policy &amp; LDAP Directory</h2>
               <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 Modify dashboard sign-in enforcement, local account fallback, and LDAP / Active Directory bind settings in <code class="font-mono">config.yaml</code>.
               </p>
@@ -703,7 +703,7 @@
         <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
           <div class="pb-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Webhooks, Local Hooks &amp; Allowed Events</h2>
+              <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Webhooks, Local Hooks &amp; Allowed Events</h2>
               <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 Choose whether foxpipe listens on inbound HTTP GitLab webhooks, local Git hooks, both, or neither, and configure token/event verification.
               </p>
@@ -856,7 +856,7 @@
       <div data-config-section="ssh" class="config-section-panel space-y-6">
         <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-4">
           <div>
-            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">GitLab SSH Deploy Key</h2>
+            <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">GitLab SSH Deploy Key</h2>
             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Private key used via <code class="font-mono">GIT_SSH_COMMAND</code> when cloning repositories from GitLab.
             </p>
@@ -899,7 +899,7 @@
 
         <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
           <div class="pb-4 border-b border-slate-200 dark:border-slate-800">
-            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">SSH Paths &amp; Clone Options</h2>
+            <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">SSH Paths &amp; Clone Options</h2>
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
@@ -986,7 +986,7 @@
       <div data-config-section="pipeline" class="config-section-panel space-y-6">
         <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
           <div class="pb-4 border-b border-slate-200 dark:border-slate-800">
-            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Pipeline Execution &amp; Worker Pool</h2>
+            <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Pipeline Execution &amp; Worker Pool</h2>
             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Control temporary workspace isolation, repository pipeline config filenames, background concurrency, and secure cleanup.
             </p>
@@ -1180,7 +1180,7 @@
         <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
           <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-slate-200 dark:border-slate-800">
             <div>
-              <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Global Pipeline Secrets &amp; Credentials</h2>
+              <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Global Pipeline Secrets &amp; Credentials</h2>
               <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 Encrypted at rest in the database and injected into all <code class="font-mono">gitlab-ci-local</code> runs. Secret values are write-only and automatically scrubbed (<code class="font-mono">[MASKED]</code>) from logs, UI tables, and command previews.
               </p>
@@ -1298,7 +1298,7 @@
         <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
           <div class="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 pb-4 border-b border-slate-200 dark:border-slate-800">
             <div>
-              <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Global Custom Variables</h2>
+              <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Global Custom Variables</h2>
               <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
                 Non-sensitive environment variables injected alongside credentials into pipeline jobs. Repository-level variables override matching global keys.
               </p>
@@ -1417,7 +1417,7 @@
       <div data-config-section="storage" class="config-section-panel space-y-6">
         <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
           <div>
-            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Audit Database Vendor &amp; Connection</h2>
+            <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Audit Database Vendor &amp; Connection</h2>
             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
               Defaults to embedded SQLite inside <code class="font-mono">{{ config.database.allowed_dir }}/</code>. You may switch to PostgreSQL or MariaDB at runtime; passwords are read securely from your environment variable and never stored in <code class="font-mono">config.yaml</code>.
             </p>
@@ -1607,7 +1607,7 @@
 
         <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-6 space-y-5">
           <div class="pb-4 border-b border-slate-200 dark:border-slate-800">
-            <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Rotating Logfile &amp; SQLite Journal</h2>
+            <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Rotating Logfile &amp; SQLite Journal</h2>
           </div>
 
           <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -1660,7 +1660,7 @@
         <section class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl overflow-hidden">
           <div class="px-5 py-4 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 class="font-display text-base font-semibold text-slate-900 dark:text-slate-100">Effective YAML Configuration</h2>
+              <h2 class="font-display text-sm sm:text-base lg:text-lg font-semibold text-slate-900 dark:text-slate-100">Effective YAML Configuration</h2>
               <p class="text-xs text-slate-500 dark:text-slate-400 mt-0.5 font-mono">{{ config.config_path }}</p>
             </div>
             <div class="flex flex-wrap items-center gap-3 shrink-0">

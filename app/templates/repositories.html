@@ -111,7 +111,7 @@
     >
       <div class="shrink-0 px-5 py-3.5 bg-white dark:bg-slate-900 border-b border-slate-200 dark:border-slate-800 flex flex-wrap items-center justify-between gap-2">
         <div>
-          <h2 class="font-display text-sm font-semibold text-slate-900 dark:text-slate-100">Configured Repositories</h2>
+          <h2 class="font-display text-sm lg:text-base font-semibold text-slate-900 dark:text-slate-100">Configured Repositories</h2>
           <p class="text-xs text-slate-500 dark:text-slate-400">
             Click any repository card to open its File &amp; Directory Explorer, Secrets &amp; Variables, Statistics, Webhooks, Users, and Configuration.
           </p>
@@ -217,7 +217,7 @@
   {% else %}
     <div class="flex-1 bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl p-8 sm:p-12 flex items-center justify-center">
       <div class="text-center max-w-2xl w-full">
-        <h2 class="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
+        <h2 class="font-display text-base sm:text-lg lg:text-xl font-semibold text-slate-900 dark:text-slate-100">
           {% if search_query %}No repositories matched "{{ search_query }}"{% else %}No repositories configured yet{% endif %}
         </h2>
         <p class="mt-2 text-sm text-slate-600 dark:text-slate-400">
@@ -266,7 +266,7 @@
       <div class="bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 rounded-xl max-w-lg w-full p-6 shadow-lg max-h-[90vh] overflow-y-auto">
         <div class="flex items-start justify-between gap-4 pb-4 border-b border-slate-200 dark:border-slate-800">
           <div>
-            <h2 id="create-repo-modal-title" class="font-display text-lg font-semibold text-slate-900 dark:text-slate-100">
+            <h2 id="create-repo-modal-title" class="font-display text-base sm:text-lg lg:text-xl font-semibold text-slate-900 dark:text-slate-100">
               Register Repository
             </h2>
             <p class="mt-1 text-xs text-slate-500 dark:text-slate-400">
